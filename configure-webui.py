@@ -312,6 +312,25 @@ def ensure_terminal(token):
             print(f"  ✓ AI terminal sandboxed: sees only workspace/{extra}; no internet")
 
 
+def external_connection_ok(token):
+    """Saved WebUI connections can take precedence over the launch environment."""
+    try:
+        code, config = req("GET", "/ollama/config", token=token)
+    except Exception:
+        # Transport and decoding errors may contain private connection details.
+        return False
+    if code != 200 or not isinstance(config, dict) or config.get("ENABLE_OLLAMA_API") is not True:
+        return False
+    urls = config.get("OLLAMA_BASE_URLS")
+    if not isinstance(urls, list) or len(urls) != 1:
+        return False
+    allowed = [f"http://{host}:{P.OLLAMA_PORT}{suffix}"
+               for host in ("127.0.0.1", "localhost") for suffix in ("", "/")]
+    # Don't trust per-connection overrides we can't verify.
+    overrides = config.get("OLLAMA_API_CONFIGS")
+    return urls[0] in allowed and overrides in ({}, {"0": {}}, {"0": {"enable": True}})
+
+
 def main():
     try:
         main_model = ollama.external_model()
@@ -325,7 +344,8 @@ def main():
         print("  !! Open WebUI didn't come up; run `bash start.sh` again later.")
         return 1
 
-    install_sidebar_link()
+    if not main_model:
+        install_sidebar_link()
 
     # No-login mode: sign-in with empty credentials returns the built-in admin's token.
     code, res = req("POST", "/api/v1/auths/signin", {"email": "", "password": ""})
@@ -333,6 +353,12 @@ def main():
     if not token:
         print(f"  !! couldn't sign in to Open WebUI ({code}). Is login turned on?")
         return 1
+
+    if main_model:
+        if not external_connection_ok(token):
+            print("  !! Cannot verify external Ollama in Open WebUI. Check Admin Settings > Connections.")
+            return 1
+        install_sidebar_link()
 
     # 1. Library tool
     with open(os.path.join(HERE, "kiwix_library_tool.py")) as f:

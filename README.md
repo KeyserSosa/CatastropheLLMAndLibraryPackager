@@ -63,6 +63,18 @@ tag suffix means `:latest`. Run `bash setup.sh --skip-coding`, then
 `bash start.sh`. No Ollama CLI is needed. Setup still installs other prerequisites.
 Coding requires its own configured coder model to be installed separately.
 
+Set the context window on your external Ollama service. With `qwen2.5:14b`,
+a 32768-token window worked for offline library searches; 4096 tokens truncated
+the prompt. LocalLLM doesn't adjust the service for you.
+
+Saved Open WebUI settings can override the launch environment. If startup can't
+verify the connection, it exits without opening a browser or rewriting settings.
+Open `http://127.0.0.1:3000` manually and check **Admin Settings → Connections**.
+Enable Ollama with exactly one URL, `http://127.0.0.1:11434` (or `localhost`
+on the same port), without custom connection overrides. Save and rerun
+`bash start.sh`. If the settings already match, check that your WebUI version
+supports the authenticated `GET /ollama/config` endpoint.
+
 Setup, start and status report an invalid selection, an unreachable `/api/tags`
 endpoint or missing models instead of installing anything to fix Ollama.
 The panel's Models tab is read-only; sync updates the library only. Card tools
