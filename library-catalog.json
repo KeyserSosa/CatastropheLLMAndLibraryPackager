@@ -1,0 +1,873 @@
+{
+ "categories": [
+  "General knowledge",
+  "Medical",
+  "Preparedness & practical",
+  "Farming, food & animals",
+  "Science & engineering",
+  "Programming Q&A",
+  "Developer docs",
+  "Public-domain books"
+ ],
+ "items": [
+  {
+   "id": "wikipedia_en_all_maxi",
+   "category": "General knowledge",
+   "folder": "wikipedia",
+   "prefixes": [
+    "wikipedia_en_all_maxi_",
+    "wikipedia_en_all_nopic_"
+   ],
+   "title": "Wikipedia (English, with pictures)",
+   "desc": "The whole English Wikipedia. Falls back to the text-only edition if the picture edition isn't available.",
+   "approx_gb": 119,
+   "default": true
+  },
+  {
+   "id": "wiktionary_en_all_maxi",
+   "category": "General knowledge",
+   "folder": "wiktionary",
+   "prefixes": [
+    "wiktionary_en_all_maxi_",
+    "wiktionary_en_all_nopic_"
+   ],
+   "title": "Wiktionary",
+   "desc": "Dictionary and thesaurus.",
+   "approx_gb": 14,
+   "default": true
+  },
+  {
+   "id": "wikibooks_en_all_maxi",
+   "category": "General knowledge",
+   "folder": "wikibooks",
+   "prefixes": [
+    "wikibooks_en_all_maxi_",
+    "wikibooks_en_all_nopic_"
+   ],
+   "title": "Wikibooks",
+   "desc": "Open textbooks and manuals.",
+   "approx_gb": 4.4,
+   "default": true
+  },
+  {
+   "id": "wikiversity_en_all_maxi",
+   "category": "General knowledge",
+   "folder": "wikiversity",
+   "prefixes": [
+    "wikiversity_en_all_maxi_",
+    "wikiversity_en_all_nopic_"
+   ],
+   "title": "Wikiversity",
+   "desc": "Open courses and learning materials.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "mdwiki_en_all_maxi",
+   "category": "Medical",
+   "folder": "other",
+   "prefixes": [
+    "mdwiki_en_all_maxi_",
+    "mdwiki_en_all_nopic_"
+   ],
+   "title": "WikiMed (MDWiki)",
+   "desc": "~55,000 curated medical articles: diseases, medicines, anatomy, sanitation.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "wikem_en_all_maxi",
+   "category": "Medical",
+   "folder": "other",
+   "prefixes": [
+    "wikem_en_all_maxi_"
+   ],
+   "title": "WikEM",
+   "desc": "Emergency medicine reference.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_med",
+   "category": "Medical",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_med_"
+   ],
+   "title": "LibreTexts Medicine",
+   "desc": "Open medical and nursing textbooks.",
+   "approx_gb": 1.1,
+   "default": true
+  },
+  {
+   "id": "zimgit-medicine_en",
+   "category": "Medical",
+   "folder": "other",
+   "prefixes": [
+    "zimgit-medicine_en_"
+   ],
+   "title": "Field medicine guides",
+   "desc": "Curated practical medicine guides.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "medicalsciences.stackexchange.com_en_all",
+   "category": "Medical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "medicalsciences.stackexchange.com_en_all_"
+   ],
+   "title": "Medical Sciences Q&A",
+   "desc": "Stack Exchange questions on medicine and health science.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "zimgit-post-disaster_en",
+   "category": "Preparedness & practical",
+   "folder": "other",
+   "prefixes": [
+    "zimgit-post-disaster_en_"
+   ],
+   "title": "Post-disaster guides",
+   "desc": "Curated guides for after a disaster.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "zimgit-water_en",
+   "category": "Preparedness & practical",
+   "folder": "other",
+   "prefixes": [
+    "zimgit-water_en_"
+   ],
+   "title": "Water guides",
+   "desc": "Finding, purifying and storing water.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "zimgit-knots_en",
+   "category": "Preparedness & practical",
+   "folder": "other",
+   "prefixes": [
+    "zimgit-knots_en_"
+   ],
+   "title": "Knots",
+   "desc": "Knot-tying guides.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "appropedia_en_all_maxi",
+   "category": "Preparedness & practical",
+   "folder": "other",
+   "prefixes": [
+    "appropedia_en_all_maxi_",
+    "appropedia_en_all_nopic_"
+   ],
+   "title": "Appropedia",
+   "desc": "Appropriate technology: water, sanitation, energy, shelter, building.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "energypedia_en_all_maxi",
+   "category": "Preparedness & practical",
+   "folder": "other",
+   "prefixes": [
+    "energypedia_en_all_maxi_",
+    "energypedia_en_all_nopic_"
+   ],
+   "title": "Energypedia",
+   "desc": "Small-scale and off-grid energy.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "ifixit_en_all",
+   "category": "Preparedness & practical",
+   "folder": "ifixit",
+   "prefixes": [
+    "ifixit_en_all_"
+   ],
+   "title": "iFixit",
+   "desc": "Repair guides for electronics, appliances, tools and vehicles.",
+   "approx_gb": 4.0,
+   "default": true
+  },
+  {
+   "id": "diy.stackexchange.com_en_all",
+   "category": "Preparedness & practical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "diy.stackexchange.com_en_all_"
+   ],
+   "title": "Home Improvement (DIY) Q&A",
+   "desc": "Home repair, plumbing, electrical, building.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "mechanics.stackexchange.com_en_all",
+   "category": "Preparedness & practical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "mechanics.stackexchange.com_en_all_"
+   ],
+   "title": "Motor Vehicle Maintenance Q&A",
+   "desc": "Engines, vehicles, small engines.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "outdoors.stackexchange.com_en_all",
+   "category": "Preparedness & practical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "outdoors.stackexchange.com_en_all_"
+   ],
+   "title": "Great Outdoors Q&A",
+   "desc": "Camping, hiking, bushcraft, survival skills.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "ham.stackexchange.com_en_all",
+   "category": "Preparedness & practical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "ham.stackexchange.com_en_all_"
+   ],
+   "title": "Amateur Radio Q&A",
+   "desc": "Ham radio for emergency communications.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "woodworking.stackexchange.com_en_all",
+   "category": "Preparedness & practical",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "woodworking.stackexchange.com_en_all_"
+   ],
+   "title": "Woodworking Q&A",
+   "desc": "Tools, joinery, building with wood.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "gardening.stackexchange.com_en_all",
+   "category": "Farming, food & animals",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "gardening.stackexchange.com_en_all_"
+   ],
+   "title": "Gardening & Landscaping Q&A",
+   "desc": "Growing food and plants.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "cooking.stackexchange.com_en_all",
+   "category": "Farming, food & animals",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "cooking.stackexchange.com_en_all_"
+   ],
+   "title": "Cooking Q&A",
+   "desc": "Cooking, food safety and preservation.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "zimgit-food-preparation_en",
+   "category": "Farming, food & animals",
+   "folder": "other",
+   "prefixes": [
+    "zimgit-food-preparation_en_"
+   ],
+   "title": "Food preparation guides",
+   "desc": "Food preparation and preservation.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "sustainability.stackexchange.com_en_all",
+   "category": "Farming, food & animals",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "sustainability.stackexchange.com_en_all_"
+   ],
+   "title": "Sustainable Living Q&A",
+   "desc": "Self-sufficiency and sustainable practices.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "pets.stackexchange.com_en_all",
+   "category": "Farming, food & animals",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "pets.stackexchange.com_en_all_"
+   ],
+   "title": "Pets Q&A",
+   "desc": "Animal care questions.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_chem",
+   "category": "Science & engineering",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_chem_"
+   ],
+   "title": "LibreTexts Chemistry",
+   "desc": "Open chemistry textbooks.",
+   "approx_gb": 2.0,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_bio",
+   "category": "Science & engineering",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_bio_"
+   ],
+   "title": "LibreTexts Biology",
+   "desc": "Biology, microbiology, ecology.",
+   "approx_gb": 2.1,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_eng",
+   "category": "Science & engineering",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_eng_"
+   ],
+   "title": "LibreTexts Engineering",
+   "desc": "Engineering textbooks.",
+   "approx_gb": 0.65,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_workforce",
+   "category": "Science & engineering",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_workforce_"
+   ],
+   "title": "LibreTexts Workforce",
+   "desc": "Trades: electrical, HVAC, construction, automotive.",
+   "approx_gb": 0.5,
+   "default": true
+  },
+  {
+   "id": "libretexts.org_en_geo",
+   "category": "Science & engineering",
+   "folder": "libretexts",
+   "prefixes": [
+    "libretexts.org_en_geo_"
+   ],
+   "title": "LibreTexts Geosciences",
+   "desc": "Geology and earth science.",
+   "approx_gb": 1.1,
+   "default": true
+  },
+  {
+   "id": "chemistry.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "chemistry.stackexchange.com_en_all_"
+   ],
+   "title": "Chemistry Q&A",
+   "desc": "Stack Exchange chemistry questions.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "biology.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "biology.stackexchange.com_en_all_"
+   ],
+   "title": "Biology Q&A",
+   "desc": "Stack Exchange biology questions.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "physics.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "physics.stackexchange.com_en_all_"
+   ],
+   "title": "Physics Q&A",
+   "desc": "Stack Exchange physics questions.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "engineering.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "engineering.stackexchange.com_en_all_"
+   ],
+   "title": "Engineering Q&A",
+   "desc": "Stack Exchange engineering questions.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "electronics.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "electronics.stackexchange.com_en_all_"
+   ],
+   "title": "Electrical Engineering Q&A",
+   "desc": "Electronics and circuits.",
+   "approx_gb": 4.0,
+   "default": true
+  },
+  {
+   "id": "arduino.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "arduino.stackexchange.com_en_all_"
+   ],
+   "title": "Arduino Q&A",
+   "desc": "Microcontrollers and hobby electronics.",
+   "approx_gb": 0.25,
+   "default": true
+  },
+  {
+   "id": "retrocomputing.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "retrocomputing.stackexchange.com_en_all_"
+   ],
+   "title": "Retrocomputing Q&A",
+   "desc": "Vintage computers and consoles.",
+   "approx_gb": 0.12,
+   "default": true
+  },
+  {
+   "id": "stackoverflow.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "stackoverflow.com_en_all_"
+   ],
+   "title": "Stack Overflow",
+   "desc": "All of Stack Overflow. Very large.",
+   "approx_gb": 107,
+   "default": true
+  },
+  {
+   "id": "superuser.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "superuser.com_en_all_"
+   ],
+   "title": "Super User",
+   "desc": "Computer hardware and software Q&A.",
+   "approx_gb": 3.7,
+   "default": true
+  },
+  {
+   "id": "unix.stackexchange.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "unix.stackexchange.com_en_all_"
+   ],
+   "title": "Unix & Linux Q&A",
+   "desc": "Shells, Linux, command line.",
+   "approx_gb": 1.2,
+   "default": true
+  },
+  {
+   "id": "apple.stackexchange.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "apple.stackexchange.com_en_all_"
+   ],
+   "title": "Ask Different (Apple)",
+   "desc": "Mac, iPhone and iPad Q&A.",
+   "approx_gb": 1.1,
+   "default": true
+  },
+  {
+   "id": "gamedev.stackexchange.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "gamedev.stackexchange.com_en_all_"
+   ],
+   "title": "Game Development Q&A",
+   "desc": "Game programming.",
+   "approx_gb": 0.5,
+   "default": true
+  },
+  {
+   "id": "codereview.stackexchange.com_en_all",
+   "category": "Programming Q&A",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "codereview.stackexchange.com_en_all_"
+   ],
+   "title": "Code Review Q&A",
+   "desc": "Code review questions.",
+   "approx_gb": 0.5,
+   "default": true
+  },
+  {
+   "id": "archlinux_en_all_maxi",
+   "category": "Programming Q&A",
+   "folder": "other",
+   "prefixes": [
+    "archlinux_en_all_maxi_"
+   ],
+   "title": "Arch Linux Wiki",
+   "desc": "Excellent general Linux reference.",
+   "approx_gb": 0.04,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_python",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_python_"
+   ],
+   "title": "Python docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_javascript",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_javascript_"
+   ],
+   "title": "JavaScript docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_typescript",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_typescript_"
+   ],
+   "title": "TypeScript docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_node",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_node_"
+   ],
+   "title": "Node.js docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_react",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_react_"
+   ],
+   "title": "React docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_react-native",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_react-native_"
+   ],
+   "title": "React Native docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_html",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_html_"
+   ],
+   "title": "HTML docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_css",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_css_"
+   ],
+   "title": "CSS docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_dom",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_dom_"
+   ],
+   "title": "Web APIs (DOM) docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_git",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_git_"
+   ],
+   "title": "Git docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_bash",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_bash_"
+   ],
+   "title": "Bash docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_c",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_c_"
+   ],
+   "title": "C docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_cpp",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_cpp_"
+   ],
+   "title": "C++ docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_rust",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_rust_"
+   ],
+   "title": "Rust docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_go",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_go_"
+   ],
+   "title": "Go docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_kotlin",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_kotlin_"
+   ],
+   "title": "Kotlin docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_docker",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_docker_"
+   ],
+   "title": "Docker docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_sqlite",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_sqlite_"
+   ],
+   "title": "SQLite docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_postgresql",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_postgresql_"
+   ],
+   "title": "PostgreSQL docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_numpy",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_numpy_"
+   ],
+   "title": "NumPy docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_pandas",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_pandas_"
+   ],
+   "title": "pandas docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "devdocs_en_markdown",
+   "category": "Developer docs",
+   "folder": "devdocs",
+   "prefixes": [
+    "devdocs_en_markdown_"
+   ],
+   "title": "Markdown docs",
+   "desc": "DevDocs reference documentation.",
+   "approx_gb": 0.01,
+   "default": true
+  },
+  {
+   "id": "gutenberg_en_lcc-s",
+   "category": "Public-domain books",
+   "folder": "gutenberg",
+   "prefixes": [
+    "gutenberg_en_lcc-s_"
+   ],
+   "title": "Gutenberg: Agriculture",
+   "desc": "Public-domain books on agriculture and animal husbandry.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "gutenberg_en_lcc-t",
+   "category": "Public-domain books",
+   "folder": "gutenberg",
+   "prefixes": [
+    "gutenberg_en_lcc-t_"
+   ],
+   "title": "Gutenberg: Technology",
+   "desc": "Public-domain books on technology, engineering and trades.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "gutenberg_en_lcc-r",
+   "category": "Public-domain books",
+   "folder": "gutenberg",
+   "prefixes": [
+    "gutenberg_en_lcc-r_"
+   ],
+   "title": "Gutenberg: Medicine",
+   "desc": "Public-domain books on medicine.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "3dprinting.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "3dprinting.stackexchange.com_en_all_"
+   ],
+   "title": "3D Printing Q&A",
+   "desc": "Stack Exchange questions on 3D printers, slicing, materials and troubleshooting.",
+   "approx_gb": null,
+   "default": true
+  },
+  {
+   "id": "blender.stackexchange.com_en_all",
+   "category": "Science & engineering",
+   "folder": "stack_exchange",
+   "prefixes": [
+    "blender.stackexchange.com_en_all_"
+   ],
+   "title": "Blender Q&A",
+   "desc": "Stack Exchange questions on Blender modelling and rendering.",
+   "approx_gb": null,
+   "default": false
+  }
+ ]
+}

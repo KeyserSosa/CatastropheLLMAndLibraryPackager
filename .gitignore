@@ -1,0 +1,40 @@
+# Personal data and per-computer state: never commit these
+.webui_secret_key
+webui-data/
+webui-static/
+workspace/
+logs/
+library/
+documents/
+models.json
+settings.json
+library-selection.*
+allowed-folders.txt
+.panel-items.txt
+
+# Downloaded tools and the offline software library (large; each machine downloads its own)
+bin/
+software/manifest.json
+software/brew-cache/
+software/python/
+software/npm/
+software/web/
+software/node/
+software/pi/
+software/arduino/
+software/vscode/
+software/ubuntu/
+software/apps/
+software/tools/
+software/3dprint/
+
+# Builds
+LocalLLM.app/
+bootcard/out/
+*.img
+*.img.gz
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+backup-before-core-refactor/

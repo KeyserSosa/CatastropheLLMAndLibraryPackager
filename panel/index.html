@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline LLM + Data · Control Panel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%232f6b4f' stroke-width='1.45' stroke-linecap='round'%3E%3Cpath d='M2 6.3V14.6A5 1.9 0 0 0 12 14.6V6.3'/%3E%3Cellipse cx='7' cy='6.3' rx='5' ry='1.9'/%3E%3Cpath d='M2 10.45A5 1.9 0 0 0 12 10.45'/%3E%3Cpath d='M14 .3 14.67 3.53 17.9 4.2 14.67 4.87 14 8.1 13.33 4.87 10.1 4.2 13.33 3.53Z' fill='%232f6b4f' stroke='none'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f6f4ef; --panel:#fffdf9; --ink:#1f2420; --muted:#6b716a; --line:#e4e0d6;
+  --accent:#2f6b4f; --accent-ink:#fff; --accent-soft:#e3efe7;
+  --warn:#b7791f; --warn-soft:#fbf1df; --bad:#b4433a; --bad-soft:#f8e4e1; --info:#3d6a99; --info-soft:#e4edf7;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#141714; --panel:#1b1f1b; --ink:#e7eae5; --muted:#99a097; --line:#2b312b;
+  --accent:#5fb48a; --accent-ink:#0f1a14; --accent-soft:#1f3329;
+  --warn:#e0a84f; --warn-soft:#3a2e1a; --bad:#e3776c; --bad-soft:#3a201d; --info:#7fa9d6; --info-soft:#1c2a3a;
+  --shadow:none;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
+a{color:var(--accent)}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+nav{border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:650;font-size:15px;padding:0 10px 4px;display:flex;align-items:center;gap:8px}
+.brand svg{flex:none}
+.sub{color:var(--muted);font-size:12px;padding:0 10px 18px}
+nav button{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;color:var(--muted);display:flex;align-items:center;gap:9px;font-weight:500}
+nav button:hover{background:var(--panel);color:var(--ink)}
+nav button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+nav .spacer{flex:1}
+nav .net{font-size:12px;color:var(--muted);padding:8px 10px;display:flex;align-items:center;gap:7px}
+main{padding:28px 34px 60px;max-width:1180px;width:100%}
+h1{font-size:22px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:26px 0 10px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 2px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card .v{color:var(--muted);font-size:13px}
+.card .act{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--accent)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+.btn{all:unset;cursor:pointer;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-weight:550;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn.danger{color:var(--bad)} .btn.danger:hover{border-color:var(--bad)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.btn.sm{padding:4px 9px;font-size:12px}
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:650;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.num.ok{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.step b{display:block;font-weight:600}
+.step span{color:var(--muted);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--muted);font-weight:550;white-space:nowrap}
+.pill.ok{background:var(--accent-soft);color:var(--accent)} .pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)} .pill.info{background:var(--info-soft);color:var(--info)}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;position:sticky;top:10px;z-index:5;box-shadow:var(--shadow)}
+.toolbar .grow{flex:1}
+.toolbar input[type=search]{all:unset;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:200px;background:var(--bg)}
+.meter{height:6px;background:var(--bg);border-radius:99px;overflow:hidden;width:160px;border:1px solid var(--line)}
+.meter i{display:block;height:100%;background:var(--accent)}
+.cat{margin-top:18px}
+.cat h2{display:flex;align-items:center;gap:10px}
+.cat h2 .btn{text-transform:none;letter-spacing:0}
+.rows{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.row{display:grid;grid-template-columns:26px 1fr 120px 170px 200px;gap:12px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:none}
+.row .t{font-weight:550} .row .d{color:var(--muted);font-size:12.5px}
+.row .sz{color:var(--muted);font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums}
+.row .acts{display:flex;gap:6px;justify-content:flex-end}
+.row .prog{height:4px;background:var(--bg);border-radius:99px;overflow:hidden;margin-top:5px}
+.row .prog i{display:block;height:100%;background:var(--info)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px 14px;border-top:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:600;border-top:none}
+.log{background:#0f1210;color:#cfe3d6;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:14px;border-radius:10px;height:380px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.joblist{display:flex;flex-direction:column;gap:8px}
+.job{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.job.on{outline:2px solid var(--accent)}
+.job .t{font-weight:550;flex:1} .job .l{color:var(--muted);font-size:12px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer{position:fixed;right:18px;bottom:18px;width:420px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.18);padding:12px 14px;display:none;z-index:20}
+.drawer.show{display:block}
+.drawer .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.drawer .hd b{flex:1}
+.drawer .log{height:160px}
+.empty{color:var(--muted);padding:18px;text-align:center}
+.note{background:var(--info-soft);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:13px;margin:12px 0}
+.note.warn{background:var(--warn-soft)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:20px;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog .act{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.toggle{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.toggle input{margin-top:2px}
+.toggle b{display:block;font-weight:600}
+.toggle span{color:var(--muted);font-size:13px}
+.updlist{margin:8px 0 0;padding:0;list-style:none}
+.updlist li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.updlist li:first-child{border-top:none}
+.hidden{display:none!important}
+@media (max-width:900px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.row{grid-template-columns:26px 1fr;}.row .sz,.row .st,.row .acts{grid-column:2}.row .sz{text-align:left}.row .acts{justify-content:flex-start}}
+
+.docgroup{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:0 0 8px;padding:10px 14px}
+.docgroup summary{cursor:pointer;list-style:revert}
+.doclist{display:flex;flex-direction:column;margin-top:8px}
+.doclist a{display:flex;justify-content:space-between;gap:12px;padding:6px 8px;border-radius:6px;color:inherit;text-decoration:none}
+.doclist a:hover{background:var(--hover, rgba(0,0,0,.05));text-decoration:underline}
+.doclist a span{color:var(--muted);font-size:12px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)" aria-hidden="true"><path d="M2 6.3V14.6A5 1.9 0 0 0 12 14.6V6.3"/><ellipse cx="7" cy="6.3" rx="5" ry="1.9"/><path d="M2 10.45A5 1.9 0 0 0 12 10.45" stroke-width="1.25"/><path d="M14 .3 14.67 3.53 17.9 4.2 14.67 4.87 14 8.1 13.33 4.87 10.1 4.2 13.33 3.53Z" fill="currentColor" stroke="none"/></svg>
+      Offline LLM + Data
+    </div>
+    <div class="sub">Control panel</div>
+    <button data-tab="overview" class="on">Overview</button>
+    <button data-tab="setup">Setup</button>
+    <button data-tab="library">Library <span id="updbadge" class="pill warn hidden" title="Collections with updates"></span></button>
+    <button data-tab="software">Software</button>
+    <button data-tab="models">Models</button>
+    <button data-tab="folders">AI folders</button>
+    <button data-tab="documents">Documents</button>
+    <button data-tab="activity">Activity <span id="busy" class="pill info hidden">running</span></button>
+    <div class="spacer"></div>
+    <div class="net"><span id="netdot" class="dot"></span><span id="nettext">Checking…</span></div>
+  </nav>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="tab-overview">
+      <h1>Overview</h1>
+      <p class="lede">Everything here runs on this Mac. Once set up, it all works without internet.</p>
+      <div class="grid" id="cards"></div>
+      <h2>Updates</h2>
+      <div class="card" id="updcard"></div>
+      <h2>Quick actions</h2>
+      <div class="act" style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn primary" href="http://localhost:3000" target="_blank" rel="noopener">Open chat</a>
+        <a class="btn" href="http://localhost:8090" target="_blank" rel="noopener">Open library</a>
+        <button class="btn" onclick="run('start')">Start services</button>
+        <button class="btn" onclick="run('stop')">Stop services</button>
+        <button class="btn" onclick="run('sandbox')">Run sandbox check</button>
+        <button class="btn" onclick="run('open_workspace')">Open workspace folder</button>
+      </div>
+    </section>
+
+    <!-- SETUP -->
+    <section id="tab-setup" class="hidden">
+      <h1>Setup</h1>
+      <p class="lede">Run these once while online. Every step is safe to re-run; finished parts are skipped quickly.</p>
+      <div class="note" id="setup-note">Setting up from scratch? <b>Run full setup</b> does steps 1–4 in order (it can take hours, mostly the library).</div>
+      <div style="margin:0 0 14px"><button class="btn primary" onclick="confirmRun('everything','Run full setup?','Installs apps and models, downloads documents, sets up offline coding and the sandbox, then downloads your selected library collections. Needs internet; can take hours.')">Run full setup</button></div>
+      <div class="steps" id="steps"></div>
+
+      <h2 style="margin-top:28px">LocalLLM drive (SSD, micro SD or USB)</h2>
+      <p class="lede">Two ways to put everything on an external drive. <b>Copy everything</b> just copies files onto a drive you already have (for carrying or installing on other computers). <b>Build + write</b> makes the drive <b>boot a PC with an NVIDIA RTX graphics card</b> straight into the offline AI and library; it erases the drive. A 1 TB USB SSD is ideal; a fast A2 micro SD in a USB 3 reader works too.</p>
+      <details class="docgroup" style="margin-bottom:12px"><summary><b>Which drive should I get?</b> <span class="d" style="color:var(--muted)">· guidance and examples (December 2026)</span></summary>
+        <div class="d" style="line-height:1.55;margin-top:8px">
+        <p><b>Get a 1 TB portable USB SSD</b> (USB-C, ~1,000 MB/s). Everything today is ~440–455 GB, so 512 GB fits with little room to grow; 1 TB leaves room for updates and bigger models.
+        An SSD is ~10× faster than a micro SD in practice: a 19 GB AI model loads in ~20 seconds instead of 3–4 minutes, and booting is much quicker.</p>
+        <p><b>Good examples</b> (all 1 TB, ~1,000 MB/s; prices moved a lot this year):
+        Crucial X9 Pro (CT1000X9PROSSD9, ~$120–170) · SanDisk 1TB Portable SSD, the ~1,000 MB/s model (~$160) · Lexar SL300 (~$155) · Samsung T7 (~$180–230).</p>
+        <p><b>Not worth it:</b> "2,000" or "4,000 MB/s" drives (USB4, e.g. Samsung P7) unless your PCs have USB4/Thunderbolt ports; on normal 10 Gbps USB they run at ~1,000 MB/s too.
+        <b>Avoid:</b> "portable drive" models rated ~600 MB/s, spinning hard drives, FAT32 sticks.</p>
+        <p><b>If it must be micro SD:</b> an <b>A2</b> card from a known brand (e.g. SanDisk Extreme 512 GB, ~$120), not A1, in a USB 3 reader. Ignore "180–280 MB/s" claims: they need the brand's own reader; ordinary readers run any card at ~90–100 MB/s.</p>
+        <p><b>New drive?</b> Check its real capacity first with F3 (Mac/Linux) or H2testw (Windows), since fakes exist. Then <b>Erase a drive as exFAT…</b> below and <b>Copy here</b>, or Build + Write a boot drive.</p>
+        <p><b>Booting:</b> plug into a fast port (USB-C or blue USB 3), press the PC's boot-menu key at power-on (F12 / F11 / F8 / Esc), choose "UEFI: <i>drive name</i>". Turn off Secure Boot if it refuses. Macs can't boot it, but can read and update it.</p>
+        </div></details>
+      <div class="rows" id="cardrows"></div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section id="tab-library" class="hidden">
+      <h1>Library</h1>
+      <p class="lede">Choose the offline collections you want. Tick to keep a collection; untick to skip it on future updates.</p>
+      <div class="toolbar">
+        <input type="search" id="libq" placeholder="Search collections…">
+        <span class="pill" id="libsel"></span>
+        <span class="pill" id="libdisk"></span>
+        <div class="grow"></div>
+        <label class="pill warn hidden" id="updfilterwrap" style="cursor:pointer"><input type="checkbox" id="updfilter" style="width:13px;height:13px"> Updates only</label>
+        <button class="btn" onclick="checkUpdates()" title="Check for newer releases">Check for updates</button>
+        <button class="btn hidden" id="btn-updall" onclick="updateAll()">Update all</button>
+        <button class="btn primary" id="btn-dl" onclick="downloadSelected()">Download / update selected</button>
+        <button class="btn danger" id="btn-stop" onclick="stopDownload()">Stop download</button>
+      </div>
+      <div class="note warn hidden" id="lib-elsewhere">A library download started outside this panel (e.g. by install.sh or the monthly update) is running. Progress shows below.</div>
+      <div class="note hidden" id="lib-offline">Offline: showing what's installed. Sizes and updates appear when you're online.</div>
+      <div id="libcats"></div>
+    </section>
+
+    <!-- SOFTWARE -->
+    <section id="tab-software" class="hidden">
+      <h1>Software</h1>
+      <p class="lede">Installers, compilers, packages and board support kept on this computer, so you can install and build things with no internet.
+      <b>To install from these copies</b>, open a Terminal for offline installs (button below, the menu bar icon, or double-click <code>offline-terminal.command</code>): in that window, brew, pip, uv, npm and arduino-cli use the local copies. Other Terminal windows are unaffected.</p>
+      <div class="toolbar">
+        <span class="pill" id="swtotal"></span>
+        <div class="grow"></div>
+        <label class="pill" style="cursor:pointer" title="Lets Raspberry Pis and other devices on your network install from this library (read-only)"><input type="checkbox" id="swshare" style="width:13px;height:13px"> Share with my network</label>
+        <button class="btn" onclick="run('offline_terminal')" title="Opens a Terminal window where installs use the offline copies">Open Terminal for offline installs</button>
+        <button class="btn primary" id="btn-swall" onclick="swDownloadMissing()">Download everything not yet downloaded</button>
+      </div>
+      <div class="note hidden" id="swsharenote"></div>
+      <div id="swcats"></div>
+    </section>
+
+    <!-- MODELS -->
+    <section id="tab-models" class="hidden">
+      <h1>Models</h1>
+      <p class="lede">AI models run by Ollama on this Mac's GPU.</p>
+      <h2>Recommended</h2>
+      <div class="rows" id="recmodels"></div>
+      <h2>Installed</h2>
+      <div class="rows" id="instmodels"></div>
+      <h2>Add another model</h2>
+      <div class="toolbar" style="position:static">
+        <input type="search" id="modelname" placeholder="e.g. gemma4:26b  (see ollama.com/library)">
+        <button class="btn primary" onclick="pullModel(document.getElementById('modelname').value.trim())">Download model</button>
+      </div>
+    </section>
+
+    <!-- FOLDERS -->
+    <section id="tab-folders" class="hidden">
+      <h1>AI folders</h1>
+      <p class="lede">The AI terminal in the chat and the coding agent can only see <b>workspace/</b> and the folders you add here. Everything else on this Mac stays hidden from them.</p>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <button class="btn primary" onclick="addFolder()">Add folder…</button>
+        <button class="btn" onclick="codeIn('')">Code in workspace</button>
+        <button class="btn" onclick="run('open_workspace')">Open workspace folder</button>
+      </div>
+      <div class="rows" id="folders"></div>
+      <div class="note" style="margin-top:16px">In the chat's <b>Choose working directory</b> window, these folders appear inside <b>Home</b> (which is workspace/ for the AI). Tip: keep folders in git so you can undo AI changes; the coding agent snapshots uncommitted work before each session.</div>
+    </section>
+
+    <!-- DOCUMENTS -->
+    <section id="tab-documents" class="hidden">
+      <h1>Documents</h1>
+      <p class="lede">PDFs and other files in <code>documents/</code>. The Offline Assistant searches them. Add your own (equipment manuals, etc.) to the folder, then press <b>Load into chat</b>.</p>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <button class="btn primary" onclick="run('documents')">Get reference documents &amp; load into chat</button>
+        <button class="btn" onclick="run('start')">Load into chat</button>
+        <button class="btn" onclick="run('open_docs')">Open documents folder</button>
+      </div>
+      <div class="rows" id="docs"></div>
+    </section>
+
+    <!-- ACTIVITY -->
+    <section id="tab-activity" class="hidden">
+      <h1>Activity</h1>
+      <p class="lede">Tasks started from this panel, with live output.</p>
+      <div style="display:grid;grid-template-columns:320px 1fr;gap:16px">
+        <div class="joblist" id="jobs"></div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b id="logtitle" style="flex:1">Select a task</b><button class="btn sm danger hidden" id="logstop">Stop</button></div>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="hd"><span class="dot" id="drawdot"></span><b id="drawtitle"></b><button class="btn sm" onclick="showTab('activity');openJob(curJob)">Details</button><button class="btn sm" onclick="drawer.classList.remove('show')">✕</button></div>
+  <div class="log" id="drawlog"></div>
+</div>
+
+<dialog id="dlg"><b id="dlgt"></b><p id="dlgb" style="color:var(--muted)"></p><div class="act"><button class="btn" value="no" onclick="dlg.close('no')">Cancel</button><button class="btn primary" id="dlgok" onclick="dlg.close('yes')">Continue</button></div></dialog>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = b => { if (b == null) return ""; const u=["B","KB","MB","GB","TB"]; let i=0; while (b>=1024 && i<4){b/=1024;i++} return (i<2?Math.round(b):b.toFixed(b<10?1:0))+" "+u[i]; };
+const drawer = $("#drawer"), dlg = $("#dlg");
+let ST = {}, LIB = null, curJob = null, logSince = 0, drawSince = 0, libFilter = "";
+
+async function api(path, body){
+  const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json","X-Token":TOKEN}, body:JSON.stringify(body)});
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function ask(title, body, ok="Continue", danger=false){
+  $("#dlgt").textContent = title; $("#dlgb").textContent = body; $("#dlgok").textContent = ok;
+  $("#dlgok").className = "btn " + (danger ? "danger" : "primary");
+  dlg.showModal(); return new Promise(res => dlg.addEventListener("close", () => res(dlg.returnValue === "yes"), {once:true}));
+}
+
+// ---------- tabs
+function showTab(t){
+  document.querySelectorAll("nav button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "tab-"+t));
+  location.hash = t;
+  if (t === "library") loadLibrary(); if (t === "models") loadModels(); if (t === "documents") loadDocs(); if (t === "folders") loadFolders(); if (t === "software") loadSoftware(); if (t === "setup") loadCard(); if (t === "activity") loadJobs();
+}
+document.querySelectorAll("nav button[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- jobs
+async function run(action){ try { const r = await api("/api/run", {action}); watch(r.job); } catch(e){ alert(e.message); } }
+async function confirmRun(action, t, b){ if (await ask(t, b, "Run")) run(action); }
+function watch(id){ curJob = id; drawSince = 0; $("#drawlog").textContent = ""; drawer.classList.add("show"); pollDrawer(); }
+async function pollDrawer(){
+  if (!curJob || !drawer.classList.contains("show")) return;
+  try {
+    const j = await api(`/api/jobs/${curJob}?since=${drawSince}`);
+    $("#drawtitle").textContent = j.title + (j.status === "running" ? "" : " — " + j.status);
+    $("#drawdot").className = "dot " + ({done:"ok", failed:"bad", running:"warn", stopped:"bad"}[j.status] || "");
+    if (j.lines.length){ const el = $("#drawlog"); el.textContent += j.lines.join("\n") + "\n"; el.scrollTop = el.scrollHeight; }
+    drawSince = j.next;
+    if (j.status === "running" || j.status === "stopping") setTimeout(pollDrawer, 1000); else refreshAll();
+  } catch(e){ setTimeout(pollDrawer, 2000); }
+}
+async function loadJobs(){
+  const jobs = await api("/api/jobs");
+  $("#jobs").innerHTML = jobs.length ? jobs.map(j => `<div class="job ${j.id===curJob?'on':''}" onclick="openJob('${j.id}')">
+     <span class="dot ${({done:'ok',failed:'bad',running:'warn',stopped:'bad'})[j.status]||''}"></span>
+     <div style="flex:1;min-width:0"><div class="t">${esc(j.title)}</div><div class="l">${esc(j.last)}</div></div>
+     <span class="pill">${esc(j.status)}</span></div>`).join("") : `<div class="empty">Nothing run yet.</div>`;
+}
+async function openJob(id){
+  if (!id) return; curJob = id; logSince = 0; $("#log").textContent = ""; loadJobs(); pollLog();
+}
+async function pollLog(){
+  if (!curJob || $("#tab-activity").classList.contains("hidden")) return;
+  const id = curJob;
+  try {
+    const j = await api(`/api/jobs/${id}?since=${logSince}`);
+    if (id !== curJob) return;
+    $("#logtitle").textContent = j.title + " — " + j.status;
+    const stop = $("#logstop"); stop.classList.toggle("hidden", j.status !== "running"); stop.onclick = () => api(`/api/jobs/${id}/stop`, {});
+    if (j.lines.length){ const el = $("#log"); el.textContent += j.lines.join("\n") + "\n"; el.scrollTop = el.scrollHeight; }
+    logSince = j.next;
+    if (j.status === "running" || j.status === "stopping") setTimeout(pollLog, 1000); else loadJobs();
+  } catch(e){ setTimeout(pollLog, 2000); }
+}
+
+// ---------- status / overview / setup
+function card(title, ok, value, actions=""){
+  const cls = ok === true ? "ok" : ok === false ? "bad" : ok === "warn" ? "warn" : "";
+  return `<div class="card"><h3><span class="dot ${cls}"></span>${title}</h3><div class="v">${value}</div>${actions?`<div class="act">${actions}</div>`:""}</div>`;
+}
+async function loadStatus(){
+  try { ST = await api("/api/status"); } catch(e){ return; }
+  $("#netdot").className = "dot " + (ST.online ? "ok" : "warn");
+  $("#nettext").textContent = ST.online ? "Online" : "Offline";
+  $("#busy").classList.toggle("hidden", !ST.jobs.length);
+  const term = {sandboxed:[true,"Sandboxed, works in workspace/"], disabled:[false,"Disabled: sandbox check failed"], unsandboxed:["warn","Not sandboxed yet — run Start services"], mixed:["warn","Some terminals not sandboxed"], none:[null,"Not installed (Setup step 3)"]}[ST.terminal] || [null,""];
+  $("#cards").innerHTML = [
+    card("Chat", ST.chat_running, ST.chat_running ? "Running at localhost:3000" : "Stopped", ST.chat_running ? `<a class="btn sm" href="http://localhost:3000" target="_blank">Open</a>` : `<button class="btn sm" onclick="run('start')">Start</button>`),
+    card("Library", ST.library_running ? true : (ST.library_count ? false : null), `${ST.library_count} collections · ${fmt(ST.library_bytes)}${ST.library_running ? "" : " · server stopped"}`, `<button class="btn sm" onclick="showTab('library')">Manage</button>`),
+    card("AI engine (Ollama)", ST.ollama_running ? true : (ST.ollama_app ? false : null), ST.ollama_running ? `${ST.models.installed}/${ST.models.recommended} recommended models` : (ST.ollama_app ? "Installed, not running" : "Not installed"), `<button class="btn sm" onclick="showTab('models')">Models</button>`),
+    card("AI terminal", term[0], term[1]),
+    card("Coding agent", ST.opencode ? true : null, ST.opencode ? "OpenCode ready — run <code>bash code.sh</code>" : "Not installed (Setup step 3)"),
+    card("Sandbox", ST.sandbox === "passed" ? true : ST.sandbox === "failed" ? false : null, ST.sandbox === "passed" ? "Self-test passed" : ST.sandbox === "failed" ? "Self-test failed — see Activity" : "Not checked yet", `<button class="btn sm" onclick="run('sandbox')">Check now</button>`),
+    card("Documents", ST.documents ? true : null, `${ST.documents} file${ST.documents===1?"":"s"}`, `<button class="btn sm" onclick="showTab('documents')">View</button>`),
+    card("Disk", ST.disk_free > 100*2**30 ? true : "warn", `${fmt(ST.disk_free)} free of ${fmt(ST.disk_total)}`),
+  ].join("");
+  renderUpdates();
+  const steps = [
+    ["setup", "Apps and AI models", "Homebrew, Ollama, Open WebUI, library server, and ~60 GB of models.", ST.brew && ST.ollama_app && ST.kiwix_serve && ST.models.installed === ST.models.recommended],
+    ["documents", "Reference documents", "Where There Is No Doctor, Community Guide to Environmental Health, US Army manuals.", ST.documents > 0],
+    ["coding", "Offline coding + sandbox", "OpenCode, the chat's AI terminal, and the sandbox self-test.", ST.opencode && ST.terminal === "sandboxed"],
+    ["library", "Offline library", "Pick collections in the Library tab, then download.", ST.library_count > 0],
+    ["sync", "Updates", "Daily check (badges only) is on by default. Automatic monthly downloads are off unless you turn them on.", ST.settings && ST.settings.check_updates],
+  ];
+  $("#steps").innerHTML = steps.map(([k,t,d,ok],i) => `<div class="step"><div class="num ${ok?'ok':''}">${ok?'✓':i+1}</div>
+    <div><b>${t}</b><span>${d}</span></div>
+    <div>${k==='library' ? `<button class="btn" onclick="showTab('library')">Choose collections</button>` :
+           k==='sync' ? `<button class="btn" onclick="showTab('overview');document.getElementById('updcard').scrollIntoView({behavior:'smooth'})">Update settings</button>` :
+           `<button class="btn ${ok?'':'primary'}" onclick="run('${k}')">${ok?'Run again':'Run'}</button>`}</div></div>`).join("");
+}
+
+// ---------- library
+const STATE = {installed:["ok","Installed"], update:["warn","Update available"], missing:["","Not downloaded"], downloading:["info","Downloading"], partial:["warn","Paused"]};
+async function loadLibrary(refresh=false){
+  if (refresh){ $("#libcats").insertAdjacentHTML("afterbegin", `<div class="empty" id="libchk">Checking for newer releases…</div>`); }
+  try { LIB = await api("/api/library" + (refresh ? "?refresh=1" : "")); } catch(e){ return; }
+  renderLibrary();
+  if (LIB.downloading || LIB.downloader_elsewhere) setTimeout(() => { if (!$("#tab-library").classList.contains("hidden")) loadLibrary(); }, 4000);
+}
+function itemSize(i){ return i.latest_bytes || i.installed_bytes || (i.approx_gb ? i.approx_gb*2**30 : null); }
+function renderLibrary(){
+  if (!LIB) return;
+  const q = libFilter.toLowerCase();
+  const sel = LIB.items.filter(i => i.selected);
+  const selBytes = sel.reduce((a,i) => a + (itemSize(i) || 0), 0);
+  $("#libsel").textContent = `${sel.length} selected · ≈${fmt(selBytes)}`;
+  $("#libdisk").textContent = `${fmt(LIB.installed_bytes)} installed · ${fmt(LIB.disk_free)} free`;
+  $("#lib-offline").classList.toggle("hidden", LIB.online);
+  $("#lib-elsewhere").classList.toggle("hidden", !LIB.downloader_elsewhere);
+  $("#btn-stop").classList.toggle("hidden", !(LIB.downloading || LIB.downloader_elsewhere));
+  $("#btn-dl").disabled = LIB.downloading || LIB.downloader_elsewhere || !LIB.online;
+  const nUpd = LIB.items.filter(i => i.state === "update").length;
+  $("#updfilterwrap").classList.toggle("hidden", !nUpd);
+  if (!nUpd) $("#updfilter").checked = false;
+  const onlyUpd = $("#updfilter").checked;
+  $("#btn-updall").classList.toggle("hidden", !nUpd); $("#btn-updall").textContent = `Update all (${nUpd})`;
+  $("#btn-updall").disabled = LIB.downloading || LIB.downloader_elsewhere || !LIB.online;
+  $("#libcats").innerHTML = LIB.categories.map(cat => {
+    const items = LIB.items.filter(i => i.category === cat && (!q || (i.title+" "+i.desc).toLowerCase().includes(q)) && (!onlyUpd || i.state === "update"));
+    if (!items.length) return "";
+    const allOn = items.every(i => i.selected);
+    return `<div class="cat"><h2>${esc(cat)} <button class="btn sm" onclick="selectCat('${esc(cat)}', ${!allOn})">${allOn ? "Untick all" : "Tick all"}</button></h2><div class="rows">${items.map(row).join("")}</div></div>`;
+  }).join("") || `<div class="empty">No collections match.</div>`;
+}
+function row(i){
+  const [cls, label] = STATE[i.state] || ["", i.state];
+  const sz = i.installed ? fmt(i.installed_bytes) : (i.latest_bytes ? fmt(i.latest_bytes) : (i.approx_gb ? "≈" + fmt(i.approx_gb*2**30) : "—"));
+  const ver = i.installed ? i.installed.match(/(\d{4}-\d{2})\.zim$/)?.[1] : null;
+  const newv = i.latest ? i.latest.match(/(\d{4}-\d{2})\.zim$/)?.[1] : null;
+  const busy = LIB.downloading || LIB.downloader_elsewhere || !LIB.online;
+  let sub = ver ? `Version ${ver}` + (i.state === "update" ? ` → ${newv}` : "") : (newv ? `Latest ${newv}` : "");
+  let prog = "";
+  if (i.part){ sub = `${fmt(i.part.bytes)}${i.part.pct ? ` · ${i.part.pct}%` : ""} downloaded`; prog = i.part.pct ? `<div class="prog"><i style="width:${i.part.pct}%"></i></div>` : ""; }
+  const acts = [];
+  if (i.state === "missing" || i.state === "partial") acts.push(`<button class="btn sm" ${busy?"disabled":""} onclick="dl(['${i.id}'])">${i.state==="partial"?"Resume":"Download"}</button>`);
+  if (i.state === "update") acts.push(`<button class="btn sm primary" ${busy?"disabled":""} onclick="dl(['${i.id}'])">Update</button>`);
+  if (i.installed) acts.push(`<button class="btn sm" ${busy?"disabled":""} onclick="redl('${i.id}')" title="Delete and download again">Re-download</button>`);
+  if (i.installed || i.part) acts.push(`<button class="btn sm danger" ${LIB.downloading?"disabled":""} onclick="rm('${i.id}')">Remove</button>`);
+  return `<div class="row"><input type="checkbox" ${i.selected?"checked":""} onchange="toggleSel('${i.id}', this.checked)" title="Keep this collection">
+    <div><div class="t">${esc(i.title)}</div><div class="d">${esc(i.desc)}</div></div>
+    <div class="sz">${sz}</div>
+    <div class="st"><span class="pill ${cls}">${label}</span><div class="d" style="margin-top:3px">${esc(sub)}</div>${prog}</div>
+    <div class="acts">${acts.join("")}</div></div>`;
+}
+$("#libq").oninput = e => { libFilter = e.target.value; renderLibrary(); };
+$("#updfilter").onchange = () => renderLibrary();
+async function saveSel(){ await api("/api/library/selection", {selected: LIB.items.filter(i => i.selected).map(i => i.id)}); renderLibrary(); }
+function toggleSel(id, on){ LIB.items.find(i => i.id === id).selected = on; saveSel(); }
+function selectCat(cat, on){ LIB.items.filter(i => i.category === cat).forEach(i => i.selected = on); saveSel(); }
+async function dl(ids, force=false){
+  try { const r = await api("/api/library/download", {ids, force}); watch(r.job); setTimeout(loadLibrary, 1500); } catch(e){ alert(e.message); }
+}
+async function downloadSelected(){
+  const todo = LIB.items.filter(i => i.selected && i.state !== "installed");
+  if (!todo.length) return ask("Nothing to download", "Every selected collection is installed and up to date. Use “Check for updates” to look for newer releases.", "OK");
+  const bytes = todo.reduce((a,i) => a + (itemSize(i)||0), 0);
+  if (await ask(`Download ${todo.length} collection${todo.length>1?"s":""}?`, `About ${fmt(bytes)}. Runs in the background and resumes if interrupted. You have ${fmt(LIB.disk_free)} free.`, "Download")) dl(todo.map(i => i.id));
+}
+async function redl(id){ const i = LIB.items.find(x => x.id === id);
+  if (await ask(`Re-download ${i.title}?`, "Deletes the current copy and downloads the newest version again. The collection is unavailable until it finishes.", "Re-download", true)) dl([id], true); }
+async function rm(id){ const i = LIB.items.find(x => x.id === id);
+  if (!await ask(`Remove ${i.title}?`, `Deletes ${fmt(i.installed_bytes || i.part?.bytes)} from this Mac and unticks it so updates skip it. You can download it again later.`, "Remove", true)) return;
+  i.selected = false; await saveSel(); await api("/api/library/remove", {ids:[id]}); loadLibrary(); }
+async function stopDownload(){ if (await ask("Stop the download?", "Partly downloaded files are kept; pressing Resume later continues where it stopped.", "Stop", true)){ await api("/api/library/stop", {}); setTimeout(loadLibrary, 1500); } }
+
+
+// ---------- software
+let SWS = null;
+async function loadSoftware(){
+  try { SWS = await api("/api/software"); } catch(e){ return; }
+  const done = SWS.items.filter(i => i.fetched_at);
+  $("#swtotal").textContent = `${done.length}/${SWS.items.length} downloaded · ${fmt(SWS.total_bytes)} · ${fmt(SWS.disk_free)} free`;
+  $("#swshare").checked = SWS.sharing;
+  const n = $("#swsharenote"); n.classList.toggle("hidden", !SWS.sharing);
+  n.innerHTML = `Sharing read-only at <b>${esc(SWS.share_url)}</b> with devices on your network. On a Pi, see <code>software/pi/apt/*/HOW-TO-USE.txt</code>. Untick when you're done.`;
+  $("#btn-swall").disabled = SWS.busy || !ST.online;
+  $("#swcats").innerHTML = SWS.categories.map(cat => {
+    const items = SWS.items.filter(i => i.category === cat);
+    return `<div class="cat"><h2>${esc(cat)}</h2><div class="rows">${items.map(swRow).join("")}</div></div>`;
+  }).join("");
+  if (SWS.busy) setTimeout(() => { if (!$("#tab-software").classList.contains("hidden")) loadSoftware(); }, 5000);
+}
+function swRow(i){
+  const st = !i.fetched_at ? ["", "Not downloaded"] : i.ok ? ["ok", "Downloaded"] : ["warn", "Downloaded with problems"];
+  const when = i.fetched_at ? new Date(i.fetched_at*1000).toLocaleDateString() : "";
+  const sz = i.fetched_at ? fmt(i.bytes) : (i.approx_gb ? "≈" + fmt(i.approx_gb*2**30) : "");
+  const busy = SWS.busy || !ST.online;
+  const acts = [];
+  if (i.available === false) return `<div class="row" style="grid-template-columns:1fr 110px 190px 230px">
+    <div><div class="t">${esc(i.title)}</div><div class="d">${esc(i.desc)}</div></div><div class="sz"></div>
+    <div class="st"><span class="pill">${esc(i.unavailable_reason || "Not available here")}</span></div><div class="acts"></div></div>`;
+  acts.push(`<button class="btn sm ${i.fetched_at?'':'primary'}" ${busy?"disabled":""} onclick="swDo('download',['${i.id}'])" title="${i.fetched_at?'Download the newest version':'Download'}">${i.fetched_at?'Refresh':'Download'}</button>`);
+  if (i.fetched_at && i.installable) acts.push(`<button class="btn sm" ${SWS.busy?"disabled":""} onclick="swDo('install',['${i.id}'])">Install</button>`);
+  if (i.fetched_at) acts.push(`<button class="btn sm danger" ${SWS.busy?"disabled":""} onclick="swRemove('${i.id}')">Remove</button>`);
+  const probs = i.errors && i.errors.length ? `<div class="d" style="color:var(--warn)">Problems: ${esc(i.errors.slice(0,4).join("; "))}${i.errors.length>4?"…":""}</div>` : "";
+  return `<div class="row" style="grid-template-columns:1fr 110px 190px 230px">
+    <div><div class="t">${esc(i.title)}</div><div class="d">${esc(i.desc)}</div>
+      <details style="margin-top:3px"><summary class="d" style="cursor:pointer">How to use offline</summary><div class="d">${esc(i.usage)}</div></details>${probs}</div>
+    <div class="sz">${sz}</div>
+    <div class="st"><span class="pill ${st[0]}">${st[1]}</span><div class="d" style="margin-top:3px">${when}</div></div>
+    <div class="acts">${acts.join("")}</div></div>`;
+}
+async function swDo(verb, ids){
+  try { const r = await api(`/api/software/${verb}`, {ids}); watch(r.job); setTimeout(loadSoftware, 1500); }
+  catch(e){ ask("Can't start that", e.message, "OK"); }
+}
+async function swRemove(id){ const i = SWS.items.find(x => x.id === id);
+  if (await ask(`Remove ${i.title}?`, `Deletes the downloaded copy (${fmt(i.bytes)}). Anything already installed stays installed.`, "Remove", true)) swDo("remove", [id]); }
+async function swDownloadMissing(){
+  const todo = SWS.items.filter(i => !i.fetched_at);
+  if (!todo.length) return ask("All downloaded", "Every bundle is already downloaded. Use Refresh on a bundle to get its newest version.", "OK");
+  const gb = todo.reduce((a,i) => a + (i.approx_gb||0), 0);
+  if (await ask(`Download ${todo.length} bundles?`, `Roughly ${gb.toFixed(0)} GB. Runs in the background; you can keep using everything. Bundles that depend on others (npm needs Node.js, Arduino cores need arduino-cli) are done in order.`, "Download")) swDo("download", todo.map(i => i.id));
+}
+$("#swshare").onchange = async e => {
+  if (e.target.checked && !await ask("Share with your network?", "Devices on your home network (like Raspberry Pis) will be able to download from this library while sharing is on. It's read-only and shares only the software folder. Don't turn this on when you're on public Wi-Fi.", "Share")) { e.target.checked = false; return; }
+  await api("/api/software/share", {on: e.target.checked}); loadSoftware();
+};
+
+
+// ---------- boot card
+async function loadCard(){
+  let c; try { c = await api("/api/card"); } catch(e){ return; }
+  const models = Object.entries(c.models || {}).reduce((a, [,b]) => a + b, 0);
+  const need = c.library_bytes + models;
+  const row = (t, d, st, acts) => `<div class="row" style="grid-template-columns:1fr 190px 230px"><div><div class="t">${t}</div><div class="d">${d}</div></div><div class="st">${st}</div><div class="acts">${acts}</div></div>`;
+  $("#cardrows").innerHTML =
+    `<div class="row" style="grid-template-columns:1fr"><div><div class="t">Copy everything onto a drive <span class="pill">no boot, nothing erased</span></div>
+      <div class="d">Puts LocalLLM, your library, documents, software and AI models (${fmt(c.need)}) onto a plugged-in SSD, card or USB drive, for carrying or installing on other computers. Run it again later to copy only what changed. To boot a PC from the drive, use steps 1–2 below instead.</div>
+      ${(c.drives || []).length ? (c.drives).map(d => {
+        const short = d.free < c.need && !d.has_localllm;
+        const why = d.problems.length ? d.problems[0] : short ? `Needs ${fmt(c.need)}, has ${fmt(d.free)} free.` : (d.notes[0] || "");
+        return `<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><b>${esc(d.label)}</b>
+          <span class="pill">${esc((d.fs || "?").toUpperCase())}</span><span class="d">${fmt(d.free)} free of ${fmt(d.size)}${d.has_localllm ? " · has LocalLLM" : ""}</span>
+          <div class="grow" style="flex:1"></div><span class="d" style="color:var(--warn)">${esc(why)}</span>
+          <button class="btn sm ${d.problems.length || short ? "" : "primary"}" ${d.problems.length || short ? "disabled" : ""} onclick='driveCopy(${JSON.stringify(d.mount)})'>${d.has_localllm ? "Update" : "Copy here"}</button></div>`; }).join("")
+        : `<div class="d" style="margin-top:8px">No external drive connected. Plug one in, then reopen this tab.</div>`}
+      <div style="margin-top:8px"><button class="btn sm" onclick="driveErase()">Erase a drive as exFAT…</button> <span class="d">exFAT works on Mac, Windows and Linux and holds big files. Erasing deletes everything on that drive.</span></div>
+    </div></div>` +
+    row("1. Build the system image", c.os === "macos" ? "Ubuntu + NVIDIA driver + Ollama + the chat app, built in Docker (install Docker Desktop or OrbStack first). Needs internet and ~60 GB free; 1–3 hours on Apple Silicon." : "Ubuntu + NVIDIA driver + Ollama + the chat app. Needs internet and ~60 GB free.",
+        c.image ? `<span class="pill ok">Ready</span><div class="d" style="margin-top:3px">${esc(c.image)}</div>` : `<span class="pill">Not built yet</span>`,
+        `<button class="btn sm ${c.image ? "" : "primary"}" onclick="cardAct('build')">${c.image ? "Rebuild" : "Build"}</button>`) +
+    row("2. Write a boot drive", `Erases the drive, writes the system, adds a shared exFAT area with LocalLLM, your library (${fmt(c.library_bytes)}), documents, software and the models that fit RTX cards, and turns the spare space into a Linux work area for projects, the AI workspace and chats when booted. Opens a Terminal (asks for your password).`,
+        `<span class="pill">${fmt(need)}+ of data</span>`,
+        `<button class="btn sm primary" ${c.image ? "" : "disabled"} onclick="cardAct('write')">Write card…</button>`) +
+    row("Update a boot drive", "Copies new library collections, documents, software and models onto a plugged-in boot drive (only what changed).",
+        c.card ? `<span class="pill ok">Card found</span><div class="d" style="margin-top:3px">${fmt(c.card_free)} free</div>` : `<span class="pill">No card plugged in</span>`,
+        `<button class="btn sm" ${c.card ? "" : "disabled"} onclick="run('card_update')">Update card</button>`);
+}
+async function driveCopy(mount){
+  if (!await ask("Copy everything onto this drive?", `Copies LocalLLM, the library, documents, software and AI models onto ${mount}. Nothing on the drive is erased; files already there are skipped. Progress shows in Activity.`, "Copy")) return;
+  try { const r = await api("/api/drives/copy", {mount}); watch(r.job); } catch(e){ ask("Can't copy", e.message, "OK"); }
+}
+async function driveErase(){
+  if (!await ask("Erase a drive?", "A Terminal window opens and lists your external drives. You pick one and type ERASE to confirm; everything on it is deleted and it becomes an empty exFAT drive named LOCALLLM.", "Open Terminal")) return;
+  try { await api("/api/drives/erase", {}); } catch(e){ ask("Can't do that", e.message, "OK"); }
+}
+async function cardAct(which){
+  if (which === "write" && !await ask("Write a LocalLLM card?", "A Terminal window opens and lists your removable disks. You pick the card and type ERASE to confirm; everything on that card is erased.", "Open Terminal")) return;
+  try { await api(`/api/card/${which}`, {}); } catch(e){ ask("Can't do that", e.message, "OK"); }
+}
+
+// ---------- models
+async function loadModels(){
+  const m = await api("/api/models");
+  if (!m.ollama_running){ $("#recmodels").innerHTML = $("#instmodels").innerHTML = `<div class="empty">Ollama isn't running. <button class="btn sm" onclick="run('start')">Start it</button></div>`; return; }
+  $("#recmodels").innerHTML = m.recommended.map(r => `<div class="row" style="grid-template-columns:1fr 120px 170px 120px"><div><div class="t">${esc(r.name)}</div><div class="d">${esc(r.role)}</div></div>
+    <div class="sz">≈${fmt(r.gb*2**30)}</div><div><span class="pill ${r.installed?'ok':''}">${r.installed?'Installed':'Not installed'}</span></div>
+    <div class="acts">${r.installed?`<button class="btn sm" onclick="pullModel('${esc(r.name)}')" title="Download updates">Update</button>`:`<button class="btn sm primary" onclick="pullModel('${esc(r.name)}')">Download</button>`}</div></div>`).join("");
+  $("#instmodels").innerHTML = m.installed.length ? m.installed.map(x => `<div class="row" style="grid-template-columns:1fr 120px 120px"><div class="t">${esc(x.name)}</div><div class="sz">${fmt(x.bytes)}</div>
+    <div class="acts"><button class="btn sm danger" onclick="rmModel('${esc(x.name)}')">Remove</button></div></div>`).join("") : `<div class="empty">No models yet.</div>`;
+}
+async function pullModel(name){ if (!name) return; try { const r = await api("/api/models/pull", {name}); watch(r.job); } catch(e){ alert(e.message); } }
+async function rmModel(name){ if (!await ask(`Remove ${name}?`, "Deletes the model from this Mac. You can download it again while online.", "Remove", true)) return;
+  try { await api("/api/models/remove", {name}); } catch(e){ alert(e.message); } loadModels(); }
+
+
+
+// ---------- updates
+function ago(t){ if (!t) return "never"; const m = Math.round((Date.now()/1000 - t)/60); return m < 2 ? "just now" : m < 60 ? m+" min ago" : m < 1440 ? Math.round(m/60)+" h ago" : Math.round(m/1440)+" days ago"; }
+async function renderUpdates(){
+  const set = ST.settings || {}; const n = ST.updates || 0;
+  const b = $("#updbadge"); b.textContent = n; b.classList.toggle("hidden", !n);
+  let list = [];
+  if (n){ try { list = (await api("/api/updates")).library || []; } catch(e){} }
+  $("#updcard").innerHTML = `
+    <h3><span class="dot ${n ? 'warn' : 'ok'}"></span>${n ? `${n} collection${n>1?'s have':' has'} an update` : 'Everything is up to date'}</h3>
+    <div class="v">Last checked ${ago(ST.updates_checked)}${set.check_updates ? '' : ' · daily check is off'}.</div>
+    ${n ? `<ul class="updlist">${list.slice(0,6).map(u => `<li><span>${esc(u.title)}</span><span style="color:var(--muted)">${esc((u.installed.match(/\d{4}-\d{2}/)||[''])[0])} → ${esc((u.latest.match(/\d{4}-\d{2}/)||[''])[0])}${u.bytes?` · ${fmt(u.bytes)}`:''}</span></li>`).join('')}</ul>` : ''}
+    <div class="act"><button class="btn sm" onclick="checkUpdates()">Check now</button>${n ? `<button class="btn sm primary" onclick="showTab('library');$('#updfilter').checked=true;renderLibrary()">Review updates</button>` : ''}</div>
+    <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:6px">
+      <label class="toggle"><input type="checkbox" ${set.check_updates?'checked':''} onchange="setSetting({check_updates:this.checked})"><div><b>Check for updates daily</b><span>Only looks; nothing is downloaded. Shows a badge here and in the menu bar.</span></div></label>
+      <label class="toggle"><input type="checkbox" ${set.notify?'checked':''} onchange="setSetting({notify:this.checked})"><div><b>Notify me</b><span>A Mac notification when new updates are found.</span></div></label>
+      <label class="toggle"><input type="checkbox" ${set.auto_update?'checked':''} onchange="setSetting({auto_update:this.checked})"><div><b>Download updates automatically each month</b><span>Off by default. On the 1st of each month, downloads newer versions of your ticked collections and updates models.</span></div></label>
+    </div>`;
+}
+async function setSetting(o){ try { await api("/api/settings", o); } catch(e){ alert(e.message); } loadStatus(); }
+async function checkUpdates(){
+  try { await api("/api/updates/check", {}); } catch(e){ return ask("Can't check right now", e.message, "OK"); }
+  await loadStatus(); if (!$("#tab-library").classList.contains("hidden")) loadLibrary();
+}
+async function updateAll(){
+  const todo = LIB.items.filter(i => i.state === "update");
+  if (!todo.length) return;
+  const bytes = todo.reduce((a,i) => a + (i.latest_bytes||0), 0);
+  if (await ask(`Update ${todo.length} collection${todo.length>1?'s':''}?`, `About ${fmt(bytes)}. The current versions stay usable until each new one finishes.`, "Update")) dl(todo.map(i => i.id));
+}
+
+// ---------- folders
+async function loadFolders(){
+  const f = await api("/api/folders");
+  const rowsHtml = [`<div class="row" style="grid-template-columns:1fr 200px 220px"><div><div class="t">workspace</div><div class="d">${esc(f.workspace)}</div></div>
+     <div><span class="pill ok">Always available</span></div><div class="acts"><button class="btn sm" onclick="codeIn('')">Code here</button></div></div>`]
+    .concat(f.folders.map(x => `<div class="row" style="grid-template-columns:1fr 200px 220px"><div><div class="t">${esc(x.name)}</div><div class="d">${esc(x.path)}</div></div>
+     <div>${x.exists ? `<span class="pill ok">Read &amp; write</span>` : `<span class="pill bad">Folder missing</span>`} ${x.git ? `<span class="pill">git</span>` : `<span class="pill warn" title="Not a git repository: AI changes can't be undone easily">no git</span>`}</div>
+     <div class="acts"><button class="btn sm" onclick='codeIn(${JSON.stringify(x.path)})' ${x.exists?"":"disabled"}>Code here</button><button class="btn sm danger" onclick='rmFolder(${JSON.stringify(x.path)})'>Remove</button></div></div>`));
+  $("#folders").innerHTML = rowsHtml.join("");
+}
+async function addFolder(){
+  try { const r = await api("/api/folders/add", {}); if (r.cancelled) return; watch(r.job); loadFolders(); }
+  catch(e){ ask("Can't add that folder", e.message, "OK"); }
+}
+async function rmFolder(path){
+  if (!await ask("Stop sharing this folder?", path + "\n\nThe AI loses access. Nothing in the folder is deleted.", "Remove", true)) return;
+  const r = await api("/api/folders/remove", {path}); watch(r.job); loadFolders();
+}
+async function codeIn(path){ try { await api("/api/folders/code", {path}); } catch(e){ ask("Can't start the coding agent", e.message, "OK"); } }
+
+// ---------- documents
+async function loadDocs(){
+  const d = await api("/api/documents");
+  if (!d.length){ $("#docs").innerHTML = `<div class="empty">No documents yet.</div>`; return; }
+  const groups = {}; d.forEach(f => (groups[f.folder] ||= []).push(f));
+  const href = f => "/docs/" + f.rel.split("/").map(encodeURIComponent).join("/");
+  const open = new Set(JSON.parse(sessionStorage.getItem("docsOpen") || "[]"));
+  $("#docs").innerHTML = Object.entries(groups).map(([g, fs]) => `
+    <details class="docgroup" data-g="${esc(g)}" ${open.has(g) ? "open" : ""}>
+      <summary><b>${esc(g)}</b> <span class="d" style="color:var(--muted)">· ${fs.length} file${fs.length === 1 ? "" : "s"} · ${fmt(fs.reduce((a, f) => a + f.bytes, 0))}</span></summary>
+      <div class="doclist">${fs.map(f => `<a href="${href(f)}" target="_blank" rel="noopener">${esc(f.name.replace(/\.pdf$/i, ""))}<span>${fmt(f.bytes)}</span></a>`).join("")}</div>
+    </details>`).join("");
+  document.querySelectorAll(".docgroup").forEach(el => el.addEventListener("toggle", () => {
+    const now = new Set(JSON.parse(sessionStorage.getItem("docsOpen") || "[]"));
+    el.open ? now.add(el.dataset.g) : now.delete(el.dataset.g);
+    try { sessionStorage.setItem("docsOpen", JSON.stringify([...now])); } catch(e){}
+  }));
+}
+
+function refreshAll(){ loadStatus(); if (!$("#tab-library").classList.contains("hidden")) loadLibrary(); if (!$("#tab-models").classList.contains("hidden")) loadModels(); if (!$("#tab-documents").classList.contains("hidden")) loadDocs(); if (!$("#tab-software").classList.contains("hidden")) loadSoftware(); }
+loadStatus(); setInterval(loadStatus, 8000);
+showTab((location.hash || "#overview").slice(1));
+</script>
+</body>
+</html>

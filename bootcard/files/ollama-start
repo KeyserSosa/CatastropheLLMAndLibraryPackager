@@ -1,0 +1,6 @@
+#!/bin/sh
+# Models live on the card's exFAT data area; if it's missing, fall back to the system area.
+if mountpoint -q /media/LOCALLLM; then export OLLAMA_MODELS=/media/LOCALLLM/models
+else export OLLAMA_MODELS=/home/localllm/.ollama/models; fi
+mkdir -p "$OLLAMA_MODELS"
+exec /usr/local/bin/ollama serve

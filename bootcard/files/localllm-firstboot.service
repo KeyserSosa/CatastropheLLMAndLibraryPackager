@@ -1,0 +1,12 @@
+[Unit]
+Description=LocalLLM boot card: set up the data area and per-computer settings
+After=local-fs.target
+Before=ollama.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/localllm/localllm-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

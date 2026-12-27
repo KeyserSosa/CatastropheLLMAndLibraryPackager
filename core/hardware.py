@@ -1,0 +1,153 @@
+"""Picks AI models that fit this computer's graphics memory.
+
+Macs share memory between CPU and GPU, so about 3/4 of RAM counts. On a PC the NVIDIA card's own
+memory (VRAM) decides what runs fast; system RAM lets a bigger model spill over, slower.
+The choice is saved in models.json (written by setup) so everything else uses the same models."""
+import json
+import os
+import re
+import sys
+
+from . import paths
+from .util import capture, which
+
+MODELS_FILE = os.path.join(paths.STATE, "models.json")   # per computer (a boot card moves between PCs)
+
+# (minimum GB of usable GPU memory, tier name, {role: [preferred tag, fallbacks...]})
+TIERS = [
+    (44, "large", {"main": ["qwen4:35b-a3b", "qwen3.6:35b", "qwen3:30b"], "coder": ["qwen3-coder:30b"]}),
+    (20, "24 GB", {"main": ["qwen3:30b"], "coder": ["qwen3-coder:30b"]}),
+    (14, "16 GB", {"main": ["qwen3:14b"], "coder": ["qwen2.5-coder:14b"]}),
+    (7, "8-12 GB", {"main": ["qwen3:8b"], "coder": ["qwen2.5-coder:7b"]}),
+    (0, "small", {"main": ["qwen3:4b"], "coder": ["qwen2.5-coder:3b"]}),
+]
+ALWAYS = {"autocomplete": ["qwen2.5-coder:1.5b"], "embed": ["nomic-embed-text"]}
+ROLE_LABELS = {"main": "Main chat model (Offline Assistant)", "coder": "Coding agent",
+               "autocomplete": "Editor autocomplete", "embed": "Document search (embeddings)"}
+APPROX_GB = {"qwen4:35b-a3b": 36, "qwen3.6:35b": 36, "qwen3:30b": 19, "qwen3-coder:30b": 18, "qwen3:14b": 9.3,
+             "qwen2.5-coder:14b": 9, "qwen3:8b": 5.2, "qwen2.5-coder:7b": 4.7, "qwen3:4b": 2.6,
+             "qwen2.5-coder:3b": 1.9, "qwen2.5-coder:1.5b": 1, "nomic-embed-text": 0.3}
+
+
+def detect():
+    """{'gpu': name, 'gpu_gb': usable GPU memory, 'ram_gb': system RAM}"""
+    ram = 0
+    if sys.platform == "darwin":
+        rc, out = capture(["sysctl", "-n", "hw.memsize"])
+        ram = int(out.strip()) / 2 ** 30 if rc == 0 and out.strip().isdigit() else 0
+        return {"gpu": "Apple Silicon (shared memory)", "gpu_gb": round(ram * 0.75, 1), "ram_gb": round(ram, 1)}
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemTotal:"):
+                ram = int(line.split()[1]) / 2 ** 20
+    except OSError:
+        pass
+    if which("nvidia-smi"):
+        rc, out = capture(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+        cards = []
+        for line in out.splitlines() if rc == 0 else []:
+            m = re.match(r"(.+),\s*(\d+)", line.strip())
+            if m:
+                cards.append((m.group(1).strip(), int(m.group(2)) / 1024))
+        if cards:
+            best = max(cards, key=lambda c: c[1])
+            return {"gpu": best[0], "gpu_gb": round(best[1], 1), "ram_gb": round(ram, 1)}
+    return {"gpu": None, "gpu_gb": 0, "ram_gb": round(ram, 1)}
+
+
+def plan(hw=None):
+    """{'tier', 'hw', 'roles': {role: [tags...]}} for this computer (or the given hardware)."""
+    hw = hw or detect()
+    usable = hw["gpu_gb"]
+    if not hw["gpu"]:   # no GPU: CPU only, keep it small and quick
+        usable = min(7.9, hw["ram_gb"] / 4)
+    for min_gb, name, roles in TIERS:
+        if usable >= min_gb:
+            return {"tier": name, "hw": hw, "roles": dict(roles, **ALWAYS)}
+
+
+def chosen():
+    """The models setup installed ({role: tag}), or the plan's first choices."""
+    try:
+        with open(MODELS_FILE) as f:
+            return json.load(f)["models"]
+    except Exception:
+        return {r: tags[0] for r, tags in plan()["roles"].items()}
+
+
+def save(models, p):
+    with open(MODELS_FILE, "w") as f:
+        json.dump({"tier": p["tier"], "hardware": p["hw"], "models": models}, f, indent=1)
+    apply_opencode(models.get("coder"))
+
+
+def apply_opencode(coder):
+    """Points the coding agent at the chosen coder model (opencode.json)."""
+    if not coder:
+        return
+    try:
+        cfg = json.load(open(paths.OPENCODE_CONFIG))
+    except Exception:
+        return
+    want = f"ollama/{coder}"
+    models = cfg.setdefault("provider", {}).setdefault("ollama", {}).setdefault("models", {})
+    if cfg.get("model") == want and cfg.get("small_model") == want and coder in models:
+        return
+    cfg["model"] = cfg["small_model"] = want
+    models.setdefault(coder, {"name": f"{coder} (local)", "tools": True, "limit": {"context": 65536, "output": 8192}})
+    with open(paths.OPENCODE_CONFIG, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+
+def recommended():
+    """For the control panel's Models tab."""
+    c = chosen()
+    return [{"name": c[r], "role": ROLE_LABELS[r], "gb": APPROX_GB.get(c[r], 0)} for r in ROLE_LABELS if r in c]
+
+
+def coder_model():
+    try:
+        return json.load(open(paths.OPENCODE_CONFIG))["model"]
+    except Exception:
+        return "ollama/" + chosen().get("coder", "qwen3-coder:30b")
+
+
+def auto_choose():
+    """For a computer that skipped setup (the boot card moving between PCs): picks, for each role, the
+    best installed model that fits this computer and saves it (models.json + opencode.json).
+    Does nothing if models.json exists and its models are still installed."""
+    from .util import http_ok
+    import urllib.request
+    if not http_ok("http://127.0.0.1:11434/api/version"):
+        return None
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as r:
+            installed = {m["name"] for m in json.load(r).get("models", [])}
+    except Exception:
+        return None
+    norm = lambda t: t if ":" in t else t + ":latest"   # noqa: E731
+    have = lambda t: norm(t) in installed or t in installed   # noqa: E731
+    try:
+        cur = json.load(open(MODELS_FILE))["models"]
+        if all(have(t) for t in cur.values()):
+            return cur
+    except Exception:
+        pass
+    p = plan()
+    start = next(i for i, t in enumerate(TIERS) if t[1] == p["tier"])
+    got = {}
+    for role in ("main", "coder"):
+        for _, _, roles in TIERS[start:]:   # this computer's tier first, then smaller ones
+            t = next((t for t in roles[role] if have(t)), None)
+            if t:
+                got[role] = t
+                break
+    for role, tags in ALWAYS.items():
+        t = next((t for t in tags if have(t)), None)
+        if t:
+            got[role] = t
+    if got:
+        save(got, p)
+    return got
+

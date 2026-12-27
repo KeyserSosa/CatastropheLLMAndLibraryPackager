@@ -1,0 +1,14 @@
+LocalLLM — offline AI (chat + coding) + offline library
+
+Mac (Apple Silicon, 32 GB+ memory recommended)
+  1. Move this LocalLLM folder somewhere permanent (e.g. your home folder).
+  2. Open Terminal, type "bash " (with a space), drag panel.sh from this folder into the window, press Return.
+     (Or double-click "Control Panel.command"; if macOS blocks it, right-click it > Open.)
+  3. In the control panel that opens: Setup > Run full setup. Needs internet; can take hours.
+
+Linux (Ubuntu 24.04; an NVIDIA graphics card makes the AI fast)
+  1. Move this folder somewhere permanent, open a terminal in it and run:  bash install.sh
+     (it asks for your password to install system packages and Ollama)
+  2. Afterwards open "LocalLLM Control Panel" from your apps, or run: bash panel.sh
+
+Use the Library tab to choose which collections to download (the full set is ~350 GB).

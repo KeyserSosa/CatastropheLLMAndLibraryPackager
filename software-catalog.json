@@ -1,0 +1,835 @@
+{
+ "categories": [
+  "Build tools",
+  "Python",
+  "Web & JavaScript",
+  "Databases & services",
+  "Raspberry Pi",
+  "Arduino & microcontrollers",
+  "CAD & 3D printing",
+  "Apps"
+ ],
+ "items": [
+  {
+   "id": "brew-build",
+   "category": "Build tools",
+   "title": "Compilers & build tools",
+   "desc": "gcc, LLVM/clang, make, cmake, ninja, pkg-config, autotools, git.",
+   "kind": "brew",
+   "approx_gb": 1.5,
+   "params": {
+    "formulae": [
+     "gcc",
+     "llvm",
+     "make",
+     "cmake",
+     "ninja",
+     "pkgconf",
+     "autoconf",
+     "automake",
+     "libtool",
+     "git"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "build-essential",
+     "gcc",
+     "g++",
+     "clang",
+     "llvm",
+     "make",
+     "cmake",
+     "ninja-build",
+     "pkgconf",
+     "autoconf",
+     "automake",
+     "libtool",
+     "git",
+     "gdb"
+    ]
+   }
+  },
+  {
+   "id": "brew-cli",
+   "category": "Build tools",
+   "title": "Everyday command-line tools",
+   "desc": "ripgrep, jq, tmux, htop, wget, tree, fd, bat, rsync.",
+   "kind": "brew",
+   "approx_gb": 0.1,
+   "params": {
+    "formulae": [
+     "ripgrep",
+     "jq",
+     "tmux",
+     "htop",
+     "wget",
+     "tree",
+     "fd",
+     "bat",
+     "rsync"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "ripgrep",
+     "jq",
+     "tmux",
+     "htop",
+     "wget",
+     "tree",
+     "fd-find",
+     "bat",
+     "rsync",
+     "curl",
+     "unzip",
+     "zip"
+    ]
+   }
+  },
+  {
+   "id": "brew-arm-gcc",
+   "category": "Build tools",
+   "title": "ARM embedded toolchain",
+   "desc": "Official Arm GNU Toolchain (arm-none-eabi-gcc + gdb) for microcontrollers.",
+   "kind": "brew",
+   "approx_gb": 0.9,
+   "params": {
+    "casks": [
+     "gcc-arm-embedded"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "gcc-arm-none-eabi",
+     "libnewlib-arm-none-eabi",
+     "libstdc++-arm-none-eabi-newlib",
+     "gdb-multiarch"
+    ]
+   }
+  },
+  {
+   "id": "python-runtimes",
+   "category": "Python",
+   "title": "Python 3.11 / 3.12 / 3.13",
+   "desc": "Standalone Python builds for this Mac (managed by uv).",
+   "kind": "uv-python",
+   "approx_gb": 0.4,
+   "params": {
+    "versions": [
+     "3.11",
+     "3.12",
+     "3.13"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "py-data",
+   "category": "Python",
+   "title": "Data & science packages",
+   "desc": "numpy, scipy, pandas, polars, matplotlib, scikit-learn, jupyterlab, pillow, opencv.",
+   "kind": "wheels",
+   "approx_gb": 1.2,
+   "params": {
+    "packages": [
+     "numpy",
+     "scipy",
+     "pandas",
+     "polars",
+     "matplotlib",
+     "scikit-learn",
+     "jupyterlab",
+     "pillow",
+     "opencv-python-headless",
+     "sympy",
+     "seaborn"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "py-web",
+   "category": "Python",
+   "title": "Web & API packages",
+   "desc": "requests, httpx, flask, fastapi, uvicorn, django, sqlalchemy, psycopg, pydantic, jinja2.",
+   "kind": "wheels",
+   "approx_gb": 0.15,
+   "params": {
+    "packages": [
+     "requests",
+     "httpx",
+     "flask",
+     "fastapi",
+     "uvicorn[standard]",
+     "django",
+     "sqlalchemy",
+     "psycopg[binary]",
+     "pydantic",
+     "jinja2",
+     "beautifulsoup4",
+     "lxml",
+     "websockets",
+     "paho-mqtt"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "py-dev",
+   "category": "Python",
+   "title": "Developer tools",
+   "desc": "pytest, ruff, black, mypy, ipython, rich, typer, pre-commit.",
+   "kind": "wheels",
+   "approx_gb": 0.15,
+   "params": {
+    "packages": [
+     "pytest",
+     "ruff",
+     "black",
+     "mypy",
+     "ipython",
+     "rich",
+     "typer",
+     "pre-commit",
+     "build",
+     "wheel",
+     "setuptools",
+     "pip"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "py-hardware",
+   "category": "Python",
+   "title": "Hardware & maker packages",
+   "desc": "pyserial, esptool, platformio, adafruit-blinka, gpiozero, lgpio, smbus2, pyusb, bleak.",
+   "kind": "wheels",
+   "approx_gb": 0.1,
+   "params": {
+    "packages": [
+     "pyserial",
+     "esptool",
+     "platformio",
+     "adafruit-blinka",
+     "gpiozero",
+     "smbus2",
+     "pyusb",
+     "bleak",
+     "adafruit-circuitpython-dht",
+     "rpi-lgpio",
+     "spidev"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "node",
+   "category": "Web & JavaScript",
+   "title": "Node.js",
+   "desc": "Node.js for this Mac (Homebrew) plus the latest LTS for Raspberry Pi (linux-arm64).",
+   "kind": "node",
+   "approx_gb": 0.2,
+   "params": {},
+   "default": true
+  },
+  {
+   "id": "npm-frameworks",
+   "category": "Web & JavaScript",
+   "title": "Frameworks & build tools",
+   "desc": "react, react-dom, vite, next, typescript, tailwindcss, eslint, prettier, vitest.",
+   "kind": "npm",
+   "approx_gb": 0.6,
+   "params": {
+    "packages": [
+     "react",
+     "react-dom",
+     "vite",
+     "@vitejs/plugin-react",
+     "next",
+     "typescript",
+     "tailwindcss",
+     "@tailwindcss/vite",
+     "eslint",
+     "prettier",
+     "vitest",
+     "tsx"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "npm-libs",
+   "category": "Web & JavaScript",
+   "title": "Libraries",
+   "desc": "express, socket.io, axios, zod, lodash, d3, chart.js, three, leaflet, date-fns.",
+   "kind": "npm",
+   "approx_gb": 0.3,
+   "params": {
+    "packages": [
+     "express",
+     "socket.io",
+     "socket.io-client",
+     "axios",
+     "zod",
+     "lodash",
+     "d3",
+     "chart.js",
+     "three",
+     "leaflet",
+     "date-fns",
+     "better-sqlite3",
+     "pg",
+     "mqtt",
+     "ws",
+     "dotenv"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "web-static",
+   "category": "Web & JavaScript",
+   "title": "Drop-in browser libraries",
+   "desc": "htmx, Alpine.js, Bootstrap, jQuery, Leaflet, Chart.js, Pico CSS as plain files for no-build pages.",
+   "kind": "web-static",
+   "approx_gb": 0.02,
+   "params": {
+    "files": {
+     "htmx.org": [
+      "dist/htmx.min.js"
+     ],
+     "alpinejs": [
+      "dist/cdn.min.js"
+     ],
+     "bootstrap": [
+      "dist/css/bootstrap.min.css",
+      "dist/js/bootstrap.bundle.min.js"
+     ],
+     "jquery": [
+      "dist/jquery.min.js"
+     ],
+     "leaflet": [
+      "dist/leaflet.js",
+      "dist/leaflet.css"
+     ],
+     "chart.js": [
+      "dist/chart.umd.js"
+     ],
+     "@picocss/pico": [
+      "css/pico.min.css"
+     ]
+    }
+   },
+   "default": true
+  },
+  {
+   "id": "postgres",
+   "category": "Databases & services",
+   "title": "PostgreSQL + PostGIS + pgvector",
+   "desc": "PostgreSQL 17 with the PostGIS (maps) and pgvector (AI search) extensions.",
+   "kind": "brew",
+   "approx_gb": 0.9,
+   "params": {
+    "formulae": [
+     "postgresql@17",
+     "postgis",
+     "pgvector"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "postgresql",
+     "postgresql-16-postgis-3",
+     "postgresql-16-pgvector"
+    ]
+   }
+  },
+  {
+   "id": "db-small",
+   "category": "Databases & services",
+   "title": "SQLite, DuckDB, Valkey (Redis), Mosquitto",
+   "desc": "Embedded databases, an in-memory store and an MQTT broker for IoT.",
+   "kind": "brew",
+   "approx_gb": 0.2,
+   "params": {
+    "formulae": [
+     "sqlite",
+     "duckdb",
+     "valkey",
+     "mosquitto"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "sqlite3",
+     "redis-server",
+     "mosquitto",
+     "mosquitto-clients"
+    ],
+    "github": [
+     {
+      "repo": "duckdb/duckdb",
+      "match": "^duckdb_cli-linux-amd64\\.zip$"
+     }
+    ]
+   }
+  },
+  {
+   "id": "pi-imager",
+   "category": "Raspberry Pi",
+   "title": "Raspberry Pi Imager",
+   "desc": "The Mac app that writes OS images to SD cards.",
+   "kind": "brew",
+   "approx_gb": 0.1,
+   "params": {
+    "casks": [
+     "raspberry-pi-imager"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "rpi-imager"
+    ]
+   }
+  },
+  {
+   "id": "pi-os-lite",
+   "category": "Raspberry Pi",
+   "title": "Raspberry Pi OS Lite (64-bit)",
+   "desc": "Headless OS image, latest release.",
+   "kind": "url",
+   "approx_gb": 0.5,
+   "params": {
+    "url": "https://downloads.raspberrypi.com/raspios_lite_arm64_latest",
+    "dest": "pi/images"
+   },
+   "default": true
+  },
+  {
+   "id": "pi-os-desktop",
+   "category": "Raspberry Pi",
+   "title": "Raspberry Pi OS with desktop (64-bit)",
+   "desc": "Desktop OS image, latest release.",
+   "kind": "url",
+   "approx_gb": 1.3,
+   "params": {
+    "url": "https://downloads.raspberrypi.com/raspios_arm64_latest",
+    "dest": "pi/images"
+   },
+   "default": true
+  },
+  {
+   "id": "pico",
+   "category": "Raspberry Pi",
+   "title": "Pico SDK, picotool & firmware",
+   "desc": "Pico SDK (with submodules), picotool, and MicroPython firmware for Pico / Pico W / Pico 2 / Pico 2 W.",
+   "kind": "pico",
+   "approx_gb": 0.6,
+   "params": {
+    "boards": [
+     "RPI_PICO",
+     "RPI_PICO_W",
+     "RPI_PICO2",
+     "RPI_PICO2_W"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "pi-apt",
+   "category": "Raspberry Pi",
+   "title": "Offline apt packages for Raspberry Pi",
+   "desc": "A local package repository for Pis on your network: build-essential, git, Python dev, nginx, PostgreSQL, Mosquitto, I2C/GPIO tools and more (with all dependencies).",
+   "kind": "pi-apt",
+   "approx_gb": 0.8,
+   "params": {
+    "suite": "trixie",
+    "packages": [
+     "build-essential",
+     "git",
+     "cmake",
+     "gdb",
+     "python3-dev",
+     "python3-venv",
+     "python3-pip",
+     "python3-gpiozero",
+     "python3-lgpio",
+     "libgpiod-dev",
+     "gpiod",
+     "i2c-tools",
+     "nginx",
+     "postgresql",
+     "mosquitto",
+     "mosquitto-clients",
+     "sqlite3",
+     "vim",
+     "tmux",
+     "htop",
+     "curl",
+     "wget",
+     "rsync",
+     "minicom",
+     "screen",
+     "ufw",
+     "jq",
+     "unzip",
+     "zip"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "arduino-cli",
+   "category": "Arduino & microcontrollers",
+   "title": "arduino-cli + flashing tools",
+   "desc": "arduino-cli, avrdude, picotool, OpenOCD, dfu-util, stlink.",
+   "kind": "brew",
+   "approx_gb": 0.2,
+   "params": {
+    "formulae": [
+     "arduino-cli",
+     "avrdude",
+     "picotool",
+     "open-ocd",
+     "dfu-util",
+     "stlink"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "avrdude",
+     "dfu-util",
+     "stlink-tools",
+     "openocd",
+     "picotool"
+    ],
+    "github": [
+     {
+      "repo": "arduino/arduino-cli",
+      "match": "^arduino-cli_[\\d.]+_Linux_64bit\\.tar\\.gz$"
+     }
+    ]
+   }
+  },
+  {
+   "id": "arduino-ide",
+   "category": "Arduino & microcontrollers",
+   "title": "Arduino IDE 2",
+   "desc": "The Arduino desktop app.",
+   "kind": "brew",
+   "approx_gb": 0.6,
+   "params": {
+    "casks": [
+     "arduino-ide"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "github": [
+     {
+      "repo": "arduino/arduino-ide",
+      "match": "_Linux_64bit\\.AppImage$"
+     }
+    ]
+   }
+  },
+  {
+   "id": "arduino-cores",
+   "category": "Arduino & microcontrollers",
+   "title": "Board support (cores)",
+   "desc": "AVR (Uno/Nano/Mega), megaAVR, SAMD, Uno R4, ESP32, ESP8266, RP2040/RP2350, STM32, nRF52, ATtiny, megaTinyCore, Teensy.",
+   "kind": "arduino-cores",
+   "approx_gb": 8.0,
+   "params": {
+    "urls": [
+     "https://espressif.github.io/arduino-esp32/package_esp32_index.json",
+     "https://arduino.esp8266.com/stable/package_esp8266com_index.json",
+     "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json",
+     "https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json",
+     "https://adafruit.github.io/arduino-board-index/package_adafruit_index.json",
+     "http://drazzy.com/package_drazzy.com_index.json",
+     "https://www.pjrc.com/teensy/package_teensy_index.json"
+    ],
+    "cores": [
+     "arduino:avr",
+     "arduino:megaavr",
+     "arduino:samd",
+     "arduino:renesas_uno",
+     "esp32:esp32",
+     "esp8266:esp8266",
+     "rp2040:rp2040",
+     "STMicroelectronics:stm32",
+     "adafruit:nrf52",
+     "ATTinyCore:avr",
+     "megaTinyCore:megaavr",
+     "teensy:avr"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "arduino-libs",
+   "category": "Arduino & microcontrollers",
+   "title": "Popular libraries",
+   "desc": "~45 widely used libraries: Adafruit GFX/SSD1306/NeoPixel/sensors, FastLED, U8g2, TFT_eSPI, LVGL, ArduinoJson, PubSubClient, WiFiManager, Servo, AccelStepper, DHT, OneWire, TinyGPSPlus, LoRa, RTClib, MFRC522\u2026",
+   "kind": "arduino-libs",
+   "approx_gb": 0.6,
+   "params": {
+    "libraries": [
+     "Adafruit GFX Library",
+     "Adafruit SSD1306",
+     "Adafruit NeoPixel",
+     "Adafruit Unified Sensor",
+     "Adafruit BME280 Library",
+     "Adafruit BMP280 Library",
+     "Adafruit MPU6050",
+     "Adafruit ST7735 and ST7789 Library",
+     "Adafruit ILI9341",
+     "Adafruit MQTT Library",
+     "Adafruit INA219",
+     "FastLED",
+     "U8g2",
+     "TFT_eSPI",
+     "lvgl",
+     "ArduinoJson",
+     "PubSubClient",
+     "WiFiManager",
+     "NTPClient",
+     "Servo",
+     "AccelStepper",
+     "Stepper",
+     "Bounce2",
+     "IRremote",
+     "Keypad",
+     "Encoder",
+     "DHT sensor library",
+     "OneWire",
+     "DallasTemperature",
+     "TinyGPSPlus",
+     "SD",
+     "LoRa",
+     "RadioHead",
+     "RF24",
+     "RTClib",
+     "MFRC522",
+     "HX711 Arduino Library",
+     "LiquidCrystal I2C",
+     "Ethernet",
+     "ArduinoOTA",
+     "ESP32Servo",
+     "Time",
+     "TaskScheduler",
+     "CRC32",
+     "Arduino_LSM6DS3"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "kicad",
+   "category": "Apps",
+   "title": "KiCad",
+   "desc": "Electronics design (schematics + PCB) with its full part libraries.",
+   "kind": "brew",
+   "approx_gb": 6.0,
+   "params": {
+    "casks": [
+     "kicad"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "kicad",
+     "kicad-symbols",
+     "kicad-footprints",
+     "kicad-templates"
+    ]
+   }
+  },
+  {
+   "id": "vscode",
+   "category": "Apps",
+   "title": "VS Code + offline extensions",
+   "desc": "Visual Studio Code plus extensions: Python, Ruff, clangd (C/C++), PlatformIO, rust-analyzer, Go, ESLint, Prettier, Continue (local AI).",
+   "kind": "vscode",
+   "approx_gb": 0.6,
+   "params": {
+    "casks": [
+     "visual-studio-code"
+    ],
+    "extensions": [
+     "ms-python.python",
+     "ms-python.debugpy",
+     "charliermarsh.ruff",
+     "llvm-vs-code-extensions.vscode-clangd",
+     "platformio.platformio-ide",
+     "rust-lang.rust-analyzer",
+     "golang.go",
+     "dbaeumer.vscode-eslint",
+     "esbenp.prettier-vscode",
+     "continue.continue",
+     "redhat.vscode-yaml"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "files": {
+     "code_amd64.deb": "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
+    }
+   }
+  },
+  {
+   "id": "cad-apps",
+   "category": "CAD & 3D printing",
+   "title": "FreeCAD, OpenSCAD, LibreCAD",
+   "desc": "Parametric 3D CAD (FreeCAD), code-based CAD (OpenSCAD) and 2D drafting (LibreCAD).",
+   "kind": "brew",
+   "approx_gb": 2.0,
+   "params": {
+    "casks": [
+     "freecad",
+     "openscad",
+     "librecad"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "freecad",
+     "openscad",
+     "librecad"
+    ]
+   }
+  },
+  {
+   "id": "blender",
+   "category": "CAD & 3D printing",
+   "title": "Blender",
+   "desc": "3D modelling, sculpting and rendering; also handy for fixing meshes.",
+   "kind": "brew",
+   "approx_gb": 1.0,
+   "params": {
+    "casks": [
+     "blender"
+    ]
+   },
+   "default": false,
+   "linux": {
+    "apt": [
+     "blender"
+    ]
+   }
+  },
+  {
+   "id": "py-cad",
+   "category": "CAD & 3D printing",
+   "title": "Python CAD packages",
+   "desc": "build123d, CadQuery, trimesh, numpy-stl, ezdxf, manifold3d, solidpython2 (CAD from code; the coding agent can use these).",
+   "kind": "wheels",
+   "approx_gb": 1.5,
+   "params": {
+    "packages": [
+     "build123d",
+     "cadquery",
+     "trimesh",
+     "numpy-stl",
+     "ezdxf",
+     "manifold3d",
+     "solidpython2"
+    ]
+   },
+   "default": true
+  },
+  {
+   "id": "slicers",
+   "category": "CAD & 3D printing",
+   "title": "Slicers: Bambu Studio, OrcaSlicer, PrusaSlicer, Cura",
+   "desc": "Turn 3D models into printer files and send them over your home network.",
+   "kind": "brew",
+   "approx_gb": 1.8,
+   "params": {
+    "casks": [
+     "bambu-studio",
+     "orcaslicer",
+     "prusaslicer",
+     "ultimaker-cura"
+    ]
+   },
+   "default": true,
+   "linux": {
+    "apt": [
+     "prusa-slicer"
+    ],
+    "github": [
+     {
+      "repo": "bambulab/BambuStudio",
+      "match": "ubuntu.*24\\.04.*\\.AppImage$"
+     },
+     {
+      "repo": "SoftFever/OrcaSlicer",
+      "match": "Linux.*Ubuntu2404.*\\.AppImage$"
+     },
+     {
+      "repo": "Ultimaker/Cura",
+      "match": "linux-X64\\.AppImage$"
+     }
+    ]
+   }
+  },
+  {
+   "id": "slicer-plugins",
+   "category": "CAD & 3D printing",
+   "title": "Bambu network plugin (offline copy)",
+   "desc": "Bambu Studio downloads a separate plugin the first time it talks to a printer. This keeps a copy so a new or reset computer can print over LAN with no internet. Open Bambu Studio once while online first.",
+   "kind": "slicer-plugins",
+   "approx_gb": 0.1,
+   "params": {},
+   "default": true
+  },
+  {
+   "id": "octoprint",
+   "category": "CAD & 3D printing",
+   "title": "OctoPrint (for a Raspberry Pi print server)",
+   "desc": "Python packages to install OctoPrint on a Pi with no internet; controls most USB printers from a browser.",
+   "kind": "wheels",
+   "approx_gb": 0.3,
+   "params": {
+    "packages": [
+     "octoprint"
+    ]
+   },
+   "default": false
+  },
+  {
+   "id": "klipper",
+   "category": "CAD & 3D printing",
+   "title": "Klipper, Moonraker, Mainsail, Fluidd",
+   "desc": "Source copies of the Klipper firmware stack and its web interfaces, for setting up or repairing a Klipper printer offline.",
+   "kind": "git",
+   "approx_gb": 0.3,
+   "params": {
+    "repos": {
+     "klipper": "https://github.com/Klipper3d/klipper",
+     "moonraker": "https://github.com/Arksine/moonraker",
+     "kiauh": "https://github.com/dw-0/kiauh"
+    },
+    "files": {
+     "mainsail.zip": "https://github.com/mainsail-crew/mainsail/releases/latest/download/mainsail.zip",
+     "fluidd.zip": "https://github.com/fluidd-core/fluidd/releases/latest/download/fluidd.zip"
+    },
+    "dest": "3dprint/klipper"
+   },
+   "default": false
+  }
+ ]
+}

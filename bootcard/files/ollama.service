@@ -1,0 +1,14 @@
+[Unit]
+Description=Ollama (LocalLLM boot card)
+After=network.target localllm-firstboot.service
+
+[Service]
+User=localllm
+Group=localllm
+ExecStart=/usr/local/lib/localllm/ollama-start
+Restart=always
+RestartSec=3
+Environment="OLLAMA_CONTEXT_LENGTH=65536" "OLLAMA_KEEP_ALIVE=30m" "OLLAMA_HOST=127.0.0.1:11434"
+
+[Install]
+WantedBy=multi-user.target

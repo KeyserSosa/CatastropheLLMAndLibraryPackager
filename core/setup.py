@@ -1,0 +1,115 @@
+"""Installing: apps + models (setup), the one-command install, and the panel's "full setup"."""
+import os
+import sys
+
+from . import coding, documents, library, paths, services
+from .platform import current
+from .util import capture, disk_free_gb, logged, now, online, run, say, spawn, wait, which
+
+OLLAMA_SETTINGS = {"OLLAMA_CONTEXT_LENGTH": 65536,   # coding agents need a long context
+                   "OLLAMA_KEEP_ALIVE": "30m"}       # keep models loaded 30 min
+
+def pull_models():
+    """Pulls the models that fit this computer (core/hardware.py) and records the choice in models.json."""
+    from . import hardware
+    p = hardware.plan()
+    hw = p["hw"]
+    say(f"--- this computer: {hw['gpu'] or 'no GPU'} ({hw['gpu_gb']} GB usable GPU memory, {hw['ram_gb']} GB RAM)"
+        f" -> {p['tier']} models")
+    got = {}
+    for role, tags in p["roles"].items():
+        for t in tags:
+            say(f"--- pulling {t}  ({hardware.ROLE_LABELS[role]})")
+            if run(["ollama", "pull", t]) == 0:
+                got[role] = t
+                break
+            say(f"   {t} not available, trying next option")
+        else:
+            say(f"!! none of: {'|'.join(tags)}  (check https://ollama.com/library)")
+    hardware.save(got, p)
+    run(["ollama", "list"])
+
+
+def setup(skip_coding=False):
+    """One-time install of the apps and models. Needs internet."""
+    paths.ensure_dirs(paths.LOGS, paths.LIB, paths.BIN)
+    plat = current()
+    with logged("setup.log"):
+        say(f"=== setup started {now()} ===")
+        if not plat.install_prerequisites():
+            say("!! Couldn't install the apps this needs (see above).")
+            return 1
+        plat.configure_ollama(OLLAMA_SETTINGS)
+        plat.restart_ollama()
+        say("Waiting for Ollama...")
+        wait(services.ollama_up, 60, every=2)
+        pull_models()
+        # Pre-fetch the chat app so it works offline later
+        rc, _ = capture([which("uvx") or "uvx", "--python", "3.11", "open-webui@latest", "--help"], timeout=1800)
+        say("Open WebUI cached." if rc == 0 else "!! Open WebUI pre-fetch failed")
+        say("--- Menu bar app")
+        if not plat.build_tray_app():
+            say("!! menu bar app not built (see logs/menubar-build.log); everything else still works")
+        if not skip_coding and not os.environ.get("LOCALLLM_SKIP_CODING"):
+            if coding.setup_coding() != 0:
+                say("!! offline coding setup had problems; see logs/setup-coding.log")
+        say(f"=== setup finished {now()} ===")
+    return 0
+
+
+def _step(t):
+    say(f"\n================ {t} ================")
+
+
+def install(no_library=False):
+    """ONE COMMAND TO SET UP EVERYTHING (run while online; safe to re-run)."""
+    paths.ensure_dirs()
+    if not online("https://www.apple.com", 5) and not online():
+        say("!! No internet connection. The one-time setup needs it.")
+        return 1
+    free = disk_free_gb(paths.ROOT)
+    say(f"Setting up in {paths.ROOT}  (free disk: {free} GB)")
+    if not no_library and free < 450:
+        say("!! The full library needs ~350 GB plus room for updates. Consider: bash install.sh --no-library, "
+            "or choose fewer collections in the control panel's Library tab")
+
+    _step("1/5  Apps and AI models (~60 GB)")
+    if setup(skip_coding=True) != 0:
+        say("!! setup had a problem (see logs/setup.log)")
+        say("   Fix it and run 'bash install.sh' again; finished steps are skipped quickly.")
+        return 1
+    _step("2/5  Reference documents (Where There Is No Doctor, Army manuals)")
+    documents.get_documents()
+    _step("3/5  Offline coding tools + sandbox; starts the chat and loads the documents")
+    if coding.setup_coding() != 0:
+        say("!! offline coding setup had problems; see logs/setup-coding.log (continuing)")
+    _step("4/5  Offline library")
+    if no_library:
+        say("Skipped (--no-library). Download later with: bash sync.sh  (or the control panel's Library tab)")
+    elif library.downloading():
+        say("Already downloading. Check progress: bash status.sh")
+    else:
+        # sync = download anything new/missing, update models, then reload the library server
+        spawn([sys.executable, paths.CLI, "sync"], "sync-background.log")
+        say("Started in the background (can take a day or more; the computer stays awake while it runs).")
+        say("Check progress any time: bash status.sh   (finished collections appear in the library automatically)")
+    _step("5/5  Updates")
+    say("The control panel checks for library updates daily and shows a badge (nothing downloads by itself).")
+    say("Automatic monthly downloads are OFF; turn them on in the control panel (Overview > Updates) if you want them.")
+    say("\n================ Done ================")
+    say(f"Chat:        {services.CHAT_URL}   (start it later with: bash start.sh)")
+    say(f"Library:     {services.LIBRARY_URL}   (or the 'Offline Library' link in the chat)")
+    say("Coding:      bash code.sh            (sandboxed coding agent in workspace/)")
+    say("Check it:    see TESTING.md (turn Wi-Fi off and try each step)")
+    return 0
+
+
+def full_setup():
+    """The control panel's "Run full setup": everything, with the library download in the foreground."""
+    if setup(skip_coding=True) != 0:
+        return 1
+    documents.get_documents()
+    if coding.setup_coding() != 0:
+        return 1
+    library.download(reload=True)
+    return 0

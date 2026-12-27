@@ -1,0 +1,146 @@
+# Catastrophe LLM & Library Packager ("Offline LLM + Data")
+
+Offline AI chat and coding plus a ~300 GB offline library (Wikipedia, Stack Overflow, medical, water, repair,
+farming, chemistry, preparedness PDFs, an offline software library) that keeps working with no internet.
+Runs on a **Mac (Apple Silicon)** or an **Ubuntu PC** (NVIDIA recommended), and can be packed onto a **USB SSD**
+that boots a PC straight into it or carries everything to install elsewhere.
+
+| Piece | What | Where |
+|---|---|---|
+| Ollama | Runs the AI models on your GPU | http://localhost:11434 |
+| Open WebUI | Chat, with the offline library and your documents connected | http://localhost:3000 |
+| kiwix-serve | Offline Wikipedia, Stack Overflow, DevDocs… | http://localhost:8090 |
+| Control panel | Setup, library, software, models, AI folders, drives | http://127.0.0.1:8899 |
+
+## Get started
+```bash
+git clone https://github.com/martaaay/CatastropheLLMAndLibraryPackager.git LocalLLM
+cd LocalLLM
+bash panel.sh        # opens the control panel; then Setup > Run full setup
+# or, all in the terminal:   bash install.sh        (add --no-library to skip the big library download)
+```
+Setup needs internet once (apps, ~60 GB of models, the library you pick). After that everything works offline.
+Your chats, library, documents and settings stay in the folder and are ignored by git (see `.gitignore`).
+
+## Menu bar / tray icon
+On a Mac, setup builds **LocalLLM.app** (the "Offline LLM + Data" icon next to the clock); on Ubuntu, a tray icon.
+It keeps the chat, library and control panel running in the background, shows their status, and opens each one.
+
+## Control panel (easiest)
+Double-click **Control Panel.command** on a Mac (or `bash panel.sh`). Opens http://127.0.0.1:8899 with: status of every
+part, setup steps, library picker (download / update / remove per collection), software, models, documents, AI
+folders, drives, and live task logs. Only reachable from this computer; actions need a per-session secret token.
+
+## First time, step by step (what install.sh does)
+1. `bash setup.sh` – apps + models (~60 GB)
+2. `nohup bash download-library.sh >/dev/null 2>&1 &` – library (~250-300 GB, background, resumable)
+3. `bash status.sh` – check progress any time
+
+## Daily use (offline)
+- `bash start.sh` / `bash stop.sh`
+- Terminal chat: `ollama run qwen4:35b-a3b`
+- Coding tools: OpenAI-compatible endpoint `http://localhost:11434/v1` (any API key)
+
+## Models
+- `qwen4:35b-a3b` – main (falls back to `qwen3.6:35b`)
+- `qwen3-coder:30b` – fast coding (falls back to `qwen3.8:27b`)
+- `qwen2.5-coder:1.5b` – editor autocomplete
+- `nomic-embed-text` – document search
+Context window is 64K.
+
+## Keeping it up to date
+- `bash sync.sh` – only fetches collections with a newer release; updates models.
+- The control panel checks daily for newer releases (badge in the panel and menu bar, optional notification); nothing downloads by itself.
+- Automatic monthly downloads are **off by default**: tick *Download updates automatically each month* in the panel (or run `bash install-monthly-sync.sh`).
+- ZIM files can't be patched; an update re-downloads that one file. The old copy stays until the new one finishes.
+
+## AI + offline library
+`start.sh` connects them automatically every time it runs (via `configure-webui.py`):
+- installs/updates the **Offline Library (Kiwix)** tool (`kiwix_library_tool.py`)
+- creates/updates the **Offline Assistant** model (base: qwen4:35b-a3b, instructions in `offline-assistant-prompt.txt`, tool on, native tool calling) and makes it the default
+Edit either file and re-run `start.sh` to apply changes. Log: `logs/configure.log`.
+- adds an **Offline Library** link to the chat sidebar (`webui-sidebar-link.js`)
+Both servers only listen on this Mac (127.0.0.1).
+
+## Reference documents (PDFs)
+- `bash get-documents.sh` – downloads Where There Is No Doctor, A Community Guide to Environmental Health (Hesperian), and US Army first aid / survival / field-water manuals into `documents/`.
+- Put any other PDFs (equipment manuals, etc.) anywhere in `documents/`.
+- `start.sh` loads everything in `documents/` into the chat's **Offline Documents** collection, which the Offline Assistant searches. Only new files are added.
+
+## Software library (offline installers and packages)
+Control panel > **Software**: 25 bundles (build tools, Python + packages for Mac and Raspberry Pi, Node/npm + web libraries,
+PostgreSQL/SQLite/DuckDB/Valkey/Mosquitto, Raspberry Pi Imager + OS images + Pico SDK + an offline apt repo, arduino-cli + Arduino IDE +
+board cores + popular libraries, KiCad, VS Code + extensions). Stored in `software/`; CLI: `software/manage.py fetch|remove|install|status`.
+- To install from the offline copies: menu bar icon > **Terminal for Offline Installs** (or double-click
+  `offline-terminal.command`, or `source software/offline-env.sh` in any Terminal). Only that window is affected.
+- The chat's Offline Assistant knows about this and tells you when it's relevant; the AI terminal and coding agent use it automatically.
+- **Share with my network** (off by default) serves `software/` read-only so Pis can `apt install`/`pip install` from this Mac.
+- The AI terminal and coding agent can read (not change) `software/`.
+
+## Offline coding
+- One-time, online: `bash setup-coding.sh` (installs OpenCode, primes it, installs + sandboxes the chat's AI terminal, runs the sandbox self-test).
+- Coding agent: `bash code.sh` (works in `workspace/`) or `bash code.sh ~/Projects/my-app`.
+- Chat terminal: pick the **This Mac** machine in the chat; it starts in `workspace/`.
+- Containment details: `sandbox/README.md`. Re-check any time: `bash sandbox-check.sh`.
+
+## For a friend
+Copy this folder (without `library/`, `webui-data/`, `webui-static/`, `logs/`, `documents/`, `workspace/`) and run `bash install.sh`.
+
+## Linux (Ubuntu)
+Same setup on an Ubuntu 24.04 PC: `bash install.sh` (asks for your password for system packages and
+Ollama). An NVIDIA graphics card makes the AI fast; setup picks models that fit its memory (24 GB cards
+get the 30B models, 8-12 GB cards 8B/7B). Afterwards: "LocalLLM Control Panel" in the app menu and a
+tray icon at the top right. The AI sandbox uses bubblewrap (see `sandbox/README.md`).
+
+## LocalLLM drive (carry it, install from it, or boot a PC)
+Control panel > Setup > *LocalLLM drive*:
+- **Copy everything onto a drive**: copies LocalLLM, the library, documents, software and models onto a plugged-in
+  drive (nothing erased; re-run to update). For carrying it or installing on other computers.
+- **Build + Write a boot drive**: makes the drive boot a PC with an NVIDIA RTX card straight into the offline AI
+  and library. The drive's spare space becomes a Linux work area holding your home folder when booted
+  (`~/Projects`, the AI workspace, chats, caches). Details: `bootcard/README.md`.
+
+### Choosing a drive for LocalLLM (as of December 2026)
+**Get a 1 TB portable USB SSD.** It's the best fit for both carrying LocalLLM around and booting a PC from it.
+
+| What you need | Why |
+|---|---|
+| **1 TB** (not 512 GB) | Today's set is ~440-455 GB (system ~34 GB, library ~320 GB, software ~35-50 GB, models ~50 GB). 512 GB fits with little room to grow; 1 TB leaves room for updates and bigger models. |
+| **Portable SSD, ~1,000 MB/s, USB-C** | ~10x faster than a micro SD card in practice: a 19 GB AI model loads in ~20 s instead of 3-4 min; booting and the first chat start are much quicker. |
+| Standard **10 Gbps USB 3.2 Gen 2** is enough | Most PCs' USB ports run at 10 Gbps, so faster "2,000" or "4,000 MB/s" drives (USB 3.2 2x2, USB4) usually run at the same ~1,000 MB/s. They only pay off on USB4/Thunderbolt ports (like a recent Mac). |
+
+**Good examples** (all ~1,000 MB/s, 1 TB; prices seen in December 2026, which moved a lot this year because of a flash-memory shortage):
+- Crucial X9 Pro 1 TB (model CT1000X9PROSSD9): ~$120-170; water/dust resistant, 5-year warranty.
+- SanDisk 1 TB Portable SSD (the ~1,000 MB/s model): ~$160.
+- Lexar SL300 1 TB: ~$155.
+- Samsung T7 1 TB: ~$180-230.
+
+**Skip:** "portable drive" models rated ~600 MB/s (easy to confuse with the SSDs above); spinning hard drives (far too slow
+for booting); the expensive USB4 drives (e.g. Samsung P7) unless your PCs have USB4/Thunderbolt ports.
+
+**If it must be a micro SD card:** get an **A2**-rated card from a known brand (e.g. SanDisk Extreme 512 GB, ~$120), not A1.
+Use it in a USB 3 reader. Ignore "180-280 MB/s" claims: those need the brand's own reader; in ordinary readers almost every
+card runs at ~90-100 MB/s. Avoid FAT32 sticks/cards (they can't hold files over 4 GB).
+
+**Before using any new drive:** check it really has its full capacity (cheap fakes report more space than they have): the free tools
+F3 (Mac/Linux) or H2testw (Windows) test this. Then, in the control panel, *Setup > LocalLLM drive*: **Erase a drive as exFAT…**
+and **Copy here** (carry/install), or **Build** + **Write a boot drive** (boot a PC).
+
+**Booting from it:** plug it into a fast port (USB-C or blue USB 3, ideally marked 10 Gbps), press the PC's boot-menu key at power-on
+(F12/F11/F8/Esc) and pick "UEFI: <drive name>". Turn off Secure Boot if the PC refuses. Macs can't boot it, but can read and update it.
+
+## CAD and 3D printing
+Software tab > *CAD & 3D printing*: FreeCAD, OpenSCAD, LibreCAD, Blender, Python CAD packages,
+slicers (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura), an offline copy of Bambu's network plugin,
+OctoPrint and Klipper/Mainsail/Fluidd. Bambu printers print with no internet in **LAN Only** mode
+(printer settings > LAN Only; enter the printer's access code in Bambu Studio/OrcaSlicer). The slicer
+needs Bambu's network plugin, which it downloads the first time: open Bambu Studio once while online
+and connect to the printer, then click Refresh on the plugin bundle so a reset computer can restore it.
+SD-card printing always works.
+
+## How it's organized (for tinkering)
+All the logic is in Python under `core/` (standard library only), run by the uv-managed Python 3.11.
+The `.sh` scripts are one-line wrappers around `core/run.sh <command>` (`python localllm.py --help` lists the commands),
+and the control panel calls the same code. Everything OS-specific is in `core/platform/` (`macos.py` today;
+`linux.py` (Ubuntu) and `windows.py` (next)). The macOS sandbox rules stay in `sandbox/`.
+
