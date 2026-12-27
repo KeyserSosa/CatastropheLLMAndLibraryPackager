@@ -37,11 +37,14 @@ from core import util as core_util  # noqa: E402
 from core.platform import current as platform  # noqa: E402
 from core import hardware as core_hardware  # noqa: E402
 
+from core import ollama  # noqa: E402
 from core import paths as core_paths  # noqa: E402
 CLI = os.path.join(HERE, "localllm.py")
 LOGS = core_paths.LOGS
 WORKSPACE = core_paths.WORKSPACE
 ENV = core_util.env({"LOCALLLM_NO_BROWSER": "1"})
+if ENV.get("LOCALLLM_STATE"):
+    ENV["LOCALLLM_STATE"] = core_paths.STATE  # Jobs run from HERE, not the panel's launch directory.
 PATH = ENV["PATH"]
 
 
@@ -514,7 +517,7 @@ def status():
     return {
         "brew": bool(which("brew")),
         "uv": bool(which("uv")),
-        "ollama_app": platform().ollama_installed(),
+        "ollama_app": bool(ollama.external_model()) or platform().ollama_installed(),
         "ollama_running": http_ok("http://127.0.0.1:11434/api/version"),
         "models": {"recommended": len(core_hardware.recommended()), "installed": rec_have, "total": len(have)},
         "kiwix_serve": bool(platform().kiwix_serve()),
@@ -542,7 +545,7 @@ def models():
     inst = [{"name": m["name"], "bytes": m.get("size", 0), "modified": m.get("modified_at", "")} for m in tags.get("models", [])]
     names = {m["name"] for m in inst}
     rec = [dict(m, installed=(m["name"] in names or m["name"] + ":latest" in names)) for m in core_hardware.recommended()]
-    return {"ollama_running": bool(tags), "installed": inst, "recommended": rec}
+    return {"external": bool(ollama.external_model()), "ollama_running": bool(tags), "installed": inst, "recommended": rec}
 
 
 DOCS_DIR = core_paths.DOCS
@@ -821,6 +824,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(400, {"error": "Add the folder first"})
                 open_coding_agent(target)
                 return self._send(200, {"ok": True})
+            if path in ("/api/models/pull", "/api/models/remove") and ollama.external_model():
+                return self._send(403, {"error": "Models are read-only with external Ollama."})
             if path == "/api/models/pull":
                 name = body.get("name", "")
                 if not re.fullmatch(r"[A-Za-z0-9._:/-]{1,100}", name):

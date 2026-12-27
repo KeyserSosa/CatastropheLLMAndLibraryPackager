@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-from . import library, paths
+from . import library, ollama, paths
 from .platform import current
 from .util import (capture, clear_pid, http_ok, human, kill, logged, now, online, pid_running, port_busy, read_pid,
                    run, say, spawn, wait, which, write_pid)
@@ -115,6 +115,9 @@ def start_chat(is_online):
         "CORS_ALLOW_ORIGIN": f"http://localhost:{paths.CHAT_PORT};http://127.0.0.1:{paths.CHAT_PORT}",
         "ENABLE_FOLLOW_UP_GENERATION": "False",
     }
+    if ollama.external_model():
+        url = f"http://127.0.0.1:{paths.OLLAMA_PORT}"
+        env.update(OLLAMA_BASE_URL=url, OLLAMA_BASE_URLS=url, RAG_EMBEDDING_MODEL_AUTO_UPDATE="False")
     # Online: update to the newest Open WebUI. Offline: use the copy already on disk.
     spec, opt = ("open-webui@latest", []) if is_online else ("open-webui", ["--offline"])
     uvx = which("uvx") or "uvx"
@@ -147,21 +150,28 @@ def write_workspace_shell():
 
 
 def start(library_only=False, open_browser=True):
+    main = ollama.external_model()
+    if main and not library_only:
+        ollama.check_external(main)
     paths.ensure_dirs(paths.LOGS, paths.WEBUI_DATA, paths.WEBUI_STATIC)
     is_online = online()
-    current().start_ollama()
+    if not main:
+        current().start_ollama()
     start_library()
     if library_only:
         return 0
     if not start_chat(is_online):
         return 1
     write_workspace_shell()
-    from .hardware import auto_choose
-    auto_choose()   # e.g. a boot card on a new PC: use installed models that fit its graphics card
+    if not main:
+        from .hardware import auto_choose
+        auto_choose()   # e.g. a boot card on a new PC: use installed models that fit its graphics card
     say("Connecting chat to the offline library...")
-    run([sys.executable, os.path.join(paths.ROOT, "configure-webui.py"), "60"],
-        extra_env={"LOCALLLM_ONLINE": "1" if is_online else "0"},
-        also_log=os.path.join(paths.LOGS, "configure.log"))
+    rc = run([sys.executable, os.path.join(paths.ROOT, "configure-webui.py"), "60"],
+             extra_env={"LOCALLLM_ONLINE": "1" if is_online else "0"},
+             also_log=os.path.join(paths.LOGS, "configure.log"))
+    if main and rc:
+        return 1
     if open_browser and not os.environ.get("LOCALLLM_NO_BROWSER"):
         current().open_url(CHAT_URL)
     return 0
@@ -209,6 +219,12 @@ def status():
     say(f"== Chat: {'running at ' + CHAT_URL if chat_up() else 'not running'}")
     say(f"== Library server: {'running at ' + LIBRARY_URL if http_ok(LIBRARY_URL.replace('localhost', '127.0.0.1') + '/') else 'not running'}")
     say("== Models:")
+    main = ollama.external_model()
+    if main:
+        say(f"  External Ollama: {main}, nomic-embed-text")
+        ollama.check_external(main)
+        say("  Both models available")
+        return 0
     rc, out = capture(["ollama", "list"])
     say(out.rstrip() if rc == 0 else "  (Ollama not running)")
     return 0
@@ -217,14 +233,18 @@ def status():
 # ------------------------------------------------------------------ sync (monthly or on demand)
 def sync():
     """Newer library releases + model updates, then reloads the library server if anything changed."""
+    main = ollama.external_model()
     with logged("sync.log"):
         say(f"##### sync {now()}")
         library.download()
-        rc, out = capture(["ollama", "list"])
-        if rc == 0:
-            for line in out.splitlines()[1:]:
-                if line.split():
-                    run(["ollama", "pull", line.split()[0]])
+        if main:
+            say("Skipping model updates (external Ollama)")
+        else:
+            rc, out = capture(["ollama", "list"])
+            if rc == 0:
+                for line in out.splitlines()[1:]:
+                    if line.split():
+                        run(["ollama", "pull", line.split()[0]])
         if os.path.exists(library.UPDATED_FLAG):
             os.remove(library.UPDATED_FLAG)
             if pid_running("kiwix") or port_busy(paths.LIBRARY_PORT):

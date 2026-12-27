@@ -8,7 +8,7 @@ import os
 import re
 import sys
 
-from . import paths
+from . import ollama, paths
 from .util import capture, which
 
 MODELS_FILE = os.path.join(paths.STATE, "models.json")   # per computer (a boot card moves between PCs)
@@ -102,7 +102,8 @@ def apply_opencode(coder):
 
 def recommended():
     """For the control panel's Models tab."""
-    c = chosen()
+    main = ollama.external_model()
+    c = {"main": main, "embed": "nomic-embed-text"} if main else chosen()
     return [{"name": c[r], "role": ROLE_LABELS[r], "gb": APPROX_GB.get(c[r], 0)} for r in ROLE_LABELS if r in c]
 
 

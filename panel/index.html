@@ -220,7 +220,7 @@ dialog .act{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
       <div class="rows" id="recmodels"></div>
       <h2>Installed</h2>
       <div class="rows" id="instmodels"></div>
-      <h2>Add another model</h2>
+      <h2 id="addmodel">Add another model</h2>
       <div class="toolbar" style="position:static">
         <input type="search" id="modelname" placeholder="e.g. gemma4:26b  (see ollama.com/library)">
         <button class="btn primary" onclick="pullModel(document.getElementById('modelname').value.trim())">Download model</button>
@@ -552,6 +552,16 @@ async function cardAct(which){
 // ---------- models
 async function loadModels(){
   const m = await api("/api/models");
+  $("#addmodel").hidden = m.external;
+  $("#modelname").parentElement.style.display = m.external ? "none" : "";
+  if (m.external) {
+    $("#recmodels").innerHTML = '<div class="empty">External Ollama (read-only)</div>' +
+      m.recommended.map(r => `<div class="row">${esc(r.name)} — ${r.installed ? "Installed" : "Missing"}</div>`).join("");
+    $("#instmodels").innerHTML = m.ollama_running
+      ? m.installed.map(x => `<div class="row">${esc(x.name)}</div>`).join("")
+      : '<div class="empty">Start Ollama separately.</div>';
+    return;
+  }
   if (!m.ollama_running){ $("#recmodels").innerHTML = $("#instmodels").innerHTML = `<div class="empty">Ollama isn't running. <button class="btn sm" onclick="run('start')">Start it</button></div>`; return; }
   $("#recmodels").innerHTML = m.recommended.map(r => `<div class="row" style="grid-template-columns:1fr 120px 170px 120px"><div><div class="t">${esc(r.name)}</div><div class="d">${esc(r.role)}</div></div>
     <div class="sz">≈${fmt(r.gb*2**30)}</div><div><span class="pill ${r.installed?'ok':''}">${r.installed?'Installed':'Not installed'}</span></div>

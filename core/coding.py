@@ -3,7 +3,7 @@ import datetime
 import os
 import tempfile
 
-from . import paths, services, software_env
+from . import ollama, paths, services, software_env
 from .platform import current
 from .util import capture, logged, now, online, run, say, wait, which
 
@@ -58,7 +58,10 @@ def code(project=None):
     if not opencode:
         say("OpenCode isn't installed. Run: bash setup-coding.sh")
         return 1
-    if not services.ollama_up():
+    if ollama.external_model():
+        from .hardware import coder_model
+        ollama.check_external(coder_model().split("/", 1)[1])
+    elif not services.ollama_up():
         current().start_ollama()
         say("Starting Ollama...")
         wait(services.ollama_up, 20)
@@ -93,6 +96,10 @@ def setup_coding():
     """One-time (needs internet): installs the coding tools and proves they work offline."""
     paths.ensure_dirs(paths.LOGS, paths.WORKSPACE)
     plat = current()
+    from .hardware import coder_model
+    external = ollama.external_model()
+    if external:
+        ollama.check_external(coder_model().split("/", 1)[1])
     with logged("setup-coding.log"):
         say(f"=== offline coding setup {now()} ===")
         if not online("https://opencode.ai", 5):
@@ -103,9 +110,8 @@ def setup_coding():
             say("  !! OpenCode install failed")
             return 1
         say(f"  ✓ {capture([which('opencode'), '--version'])[1].strip().splitlines()[0] if which('opencode') else ''}")
-        from .hardware import coder_model
         model = coder_model()
-        if model.split("/", 1)[1] not in capture(["ollama", "list"])[1]:
+        if not external and model.split("/", 1)[1] not in capture(["ollama", "list"])[1]:
             run(["ollama", "pull", model.split("/", 1)[1]])
         readme = os.path.join(paths.WORKSPACE, "README.md")
         if not os.path.exists(readme):

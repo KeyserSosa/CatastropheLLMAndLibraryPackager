@@ -2,7 +2,7 @@
 import os
 import sys
 
-from . import coding, documents, library, paths, services
+from . import coding, documents, library, ollama, paths, services
 from .platform import current
 from .util import capture, disk_free_gb, logged, now, online, run, say, spawn, wait, which
 
@@ -11,6 +11,8 @@ OLLAMA_SETTINGS = {"OLLAMA_CONTEXT_LENGTH": 65536,   # coding agents need a long
 
 def pull_models():
     """Pulls the models that fit this computer (core/hardware.py) and records the choice in models.json."""
+    if ollama.external_model():
+        return
     from . import hardware
     p = hardware.plan()
     hw = p["hw"]
@@ -32,6 +34,10 @@ def pull_models():
 
 def setup(skip_coding=False):
     """One-time install of the apps and models. Needs internet."""
+    main = ollama.external_model()
+    if main:
+        ollama.check_external(main)
+        say(f"Using external Ollama: {main}")
     paths.ensure_dirs(paths.LOGS, paths.LIB, paths.BIN)
     plat = current()
     with logged("setup.log"):
@@ -39,11 +45,12 @@ def setup(skip_coding=False):
         if not plat.install_prerequisites():
             say("!! Couldn't install the apps this needs (see above).")
             return 1
-        plat.configure_ollama(OLLAMA_SETTINGS)
-        plat.restart_ollama()
-        say("Waiting for Ollama...")
-        wait(services.ollama_up, 60, every=2)
-        pull_models()
+        if not main:
+            plat.configure_ollama(OLLAMA_SETTINGS)
+            plat.restart_ollama()
+            say("Waiting for Ollama...")
+            wait(services.ollama_up, 60, every=2)
+            pull_models()
         # Pre-fetch the chat app so it works offline later
         rc, _ = capture([which("uvx") or "uvx", "--python", "3.11", "open-webui@latest", "--help"], timeout=1800)
         say("Open WebUI cached." if rc == 0 else "!! Open WebUI pre-fetch failed")

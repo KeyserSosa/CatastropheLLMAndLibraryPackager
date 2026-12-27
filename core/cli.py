@@ -2,6 +2,8 @@
 import argparse
 import sys
 
+from .ollama import ExternalError
+
 USAGE = """commands:
   install [--no-library]     set up everything (apps, models, documents, coding, library in background)
   setup [--skip-coding]      apps + AI models
@@ -145,6 +147,9 @@ def main(argv=None):
         if cmd == "terminal":
             from .terminal import open_offline_terminal
             return open_offline_terminal()
+    except ExternalError as e:
+        print(f"!! {e}")
+        return 1
     except KeyboardInterrupt:
         print("\nStopped.")
         return 130
