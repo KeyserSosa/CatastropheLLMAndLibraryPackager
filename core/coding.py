@@ -4,6 +4,7 @@ import os
 import tempfile
 
 from . import ollama, paths, services, software_env
+from .cli import component_choices
 from .platform import current
 from .util import capture, logged, now, online, run, say, wait, which
 
@@ -44,6 +45,7 @@ def _agent_env():
 
 def code(project=None):
     """Starts OpenCode on a project, inside the sandbox, using local models. Replaces this process."""
+    component_choices("code")
     paths.ensure_dirs(paths.WORKSPACE)
     project = os.path.realpath(project or paths.WORKSPACE)
     if project != paths.WORKSPACE:
@@ -94,6 +96,7 @@ def code(project=None):
 
 def setup_coding():
     """One-time (needs internet): installs the coding tools and proves they work offline."""
+    component_choices("coding-setup")
     paths.ensure_dirs(paths.LOGS, paths.WORKSPACE)
     plat = current()
     from .hardware import coder_model

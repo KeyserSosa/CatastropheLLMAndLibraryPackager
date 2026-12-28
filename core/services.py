@@ -5,6 +5,7 @@ import sys
 import time
 
 from . import library, ollama, paths
+from .cli import component_choices
 from .platform import current
 from .util import (capture, clear_pid, http_ok, human, kill, logged, now, online, pid_running, port_busy, read_pid,
                    run, say, spawn, wait, which, write_pid)
@@ -151,6 +152,7 @@ def write_workspace_shell():
 
 def start(library_only=False, open_browser=True):
     main = ollama.external_model()
+    choices = component_choices()
     if main and not library_only:
         ollama.check_external(main)
     paths.ensure_dirs(paths.LOGS, paths.WEBUI_DATA, paths.WEBUI_STATIC)
@@ -172,7 +174,7 @@ def start(library_only=False, open_browser=True):
              also_log=os.path.join(paths.LOGS, "configure.log"))
     if main and rc:
         return 1
-    if open_browser and not os.environ.get("LOCALLLM_NO_BROWSER"):
+    if choices["desktop"] and open_browser and not os.environ.get("LOCALLLM_NO_BROWSER"):
         current().open_url(CHAT_URL)
     return 0
 
@@ -234,17 +236,21 @@ def status():
 def sync():
     """Newer library releases + model updates, then reloads the library server if anything changed."""
     main = ollama.external_model()
+    from .hardware import coding_only_tags
+    component_choices()
     with logged("sync.log"):
         say(f"##### sync {now()}")
         library.download()
         if main:
             say("Skipping model updates (external Ollama)")
         else:
+            excluded = coding_only_tags()
             rc, out = capture(["ollama", "list"])
             if rc == 0:
                 for line in out.splitlines()[1:]:
-                    if line.split():
-                        run(["ollama", "pull", line.split()[0]])
+                    fields = line.split()
+                    if fields and ollama.canonical(fields[0]) not in excluded:
+                        run(["ollama", "pull", fields[0]])
         if os.path.exists(library.UPDATED_FLAG):
             os.remove(library.UPDATED_FLAG)
             if pid_running("kiwix") or port_busy(paths.LIBRARY_PORT):
