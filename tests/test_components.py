@@ -42,9 +42,12 @@ class Components(unittest.TestCase):
         from core import components
         settings = self.state / 'settings.json'
         settings.write_text('{"coding":false}')
-        self.assertEqual(components.load(), {'coding': True, 'terminal': True, 'desktop': True})
+        from core.cli import component_choices
+        with patch.object(sys, 'platform', 'darwin'):
+            self.assertEqual(component_choices(), {'coding': True, 'terminal': True, 'desktop': True})
+        self.assertEqual(components.load(), {'coding': True, 'terminal': False, 'desktop': True})
         self.assertFalse(self.file.exists())
-        partial = {'coding': False, 'terminal': True, 'desktop': True}
+        partial = {'coding': False, 'terminal': False, 'desktop': True}
         self.assertEqual(components.validate({'coding': False}), partial)
         components.save({'coding': False})
         self.assertEqual(settings.read_text(), '{"coding":false}')

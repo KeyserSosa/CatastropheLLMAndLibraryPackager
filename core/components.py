@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import sys
 import tempfile
 
 from . import paths
@@ -13,7 +14,7 @@ class ComponentError(ValueError):
 
 
 def validate(data: object) -> dict[str, bool]:
-    defaults = {"coding": True, "terminal": True, "desktop": True}
+    defaults = {"coding": True, "terminal": not sys.platform.startswith("linux"), "desktop": True}
     if not isinstance(data, dict) or data.keys() - defaults.keys():
         raise ComponentError("components.json must contain only coding, terminal and desktop choices")
     if not all(isinstance(value, bool) for value in data.values()):

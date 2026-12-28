@@ -164,7 +164,8 @@ def start(library_only=False, open_browser=True):
         return 0
     if not start_chat(is_online):
         return 1
-    write_workspace_shell()
+    if choices["terminal"]:
+        write_workspace_shell()
     if not main:
         from .hardware import auto_choose
         auto_choose()   # e.g. a boot card on a new PC: use installed models that fit its graphics card
