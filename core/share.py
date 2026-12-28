@@ -38,8 +38,15 @@ Use the Library tab to choose which collections to download (the full set is ~35
 """
 
 
+def private_component_state(name):
+    return name in ("components.json", "terminal-state.json") or name.startswith(
+        (".components.json.", ".terminal-state.json."))
+
+
 def _skip(rel):
     parts = rel.split(os.sep)
+    if private_component_state(parts[-1]):
+        return True
     if parts[0] in EXCLUDE_DIRS or parts[:2] == ["bootcard", "out"]:
         return True
     if parts[0] == "software" and (len(parts) > 2 and parts[1] in EXCLUDE_SOFTWARE or parts[-1] == "manifest.json"):
