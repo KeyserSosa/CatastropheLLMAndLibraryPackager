@@ -143,10 +143,10 @@ def setup_coding():
             for line in out.strip().splitlines()[-5:]:
                 say("     " + line)
 
-        say("--- 3. Chat + AI terminal (installs Open Terminal if needed, then sandboxes it)")
+        say("--- 3. Start chat (Mac installs and sandboxes Open Terminal if needed; Ubuntu AI terminal is opt-in for existing integrations only)")
         services.start()
 
         say("--- 4. Sandbox self-test")
         plat.sandbox_check()
-        say(f"=== done. Start coding with: bash {os.path.join(paths.ROOT, 'code.sh')}   (or the chat's terminal) ===")
+        say(f"=== done. Start coding with: bash {os.path.join(paths.ROOT, 'code.sh')}   (or the chat's terminal if available) ===")
     return 0
