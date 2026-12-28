@@ -90,6 +90,13 @@ class PanelComponents(unittest.TestCase):
             self.assertEqual(server.JOBS, [])
             self.assertEqual(self.request({'action': 'offline_terminal'}, '/api/run')[0], 200)
 
+    def test_restore_sandbox_prerequisites(self):
+        code, result = self.request(dict(OFF, coding=True, terminal=True))
+        self.assertEqual(code, 200)
+        for key in ('coding', 'terminal'):
+            self.assertIn('Apps and AI models', result[key]['next_action'])
+        self.assertIn('configured coder', result['coding']['next_action'])
+
     def test_pending_is_not_applied(self):
         code, result = self.request(dict(OFF, terminal=True, desktop=True))
         self.assertEqual(code, 200)

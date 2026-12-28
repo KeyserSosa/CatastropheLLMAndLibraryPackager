@@ -110,7 +110,45 @@ class ComponentActions(unittest.TestCase):
                                         text=True, capture_output=True)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn('components.json', result.stdout)
+                self.assertIn('bash setup.sh --skip-coding', result.stdout)
                 self.assertFalse((self.root / 'workspace').exists())
+
+    def test_missing_bwrap_before_network(self):
+        workspace = self.root / 'workspace'
+        for external in (False, True):
+            with self.subTest(external=external), patch.object(paths, 'WORKSPACE', str(workspace)), \
+                 patch.dict(os.environ, PATH=str(self.root)), redirect_stdout(io.StringIO()) as output, \
+                 patch.object(coding.ollama, 'check_external', side_effect=AssertionError('HTTP validation')), \
+                 patch.object(coding, 'online', side_effect=AssertionError('network')):
+                if external:
+                    (self.root / 'external-ollama.json').write_text('{"main":"qwen2.5:14b"}')
+                self.assertEqual(coding.setup_coding(), 1)
+                self.assertIn('bubblewrap', output.getvalue())
+                self.assertIn('bash setup.sh --skip-coding', output.getvalue())
+                if external:
+                    self.assertIn('coder model separately', output.getvalue())
+                self.assertFalse(workspace.exists())
+
+    def test_coding_setup_requires_agent_and_chat(self):
+        plat = coding.current()
+        self.enterContext(patch.object(paths, 'WORKSPACE', str(self.root)))
+        self.enterContext(patch.object(hardware, 'coder_model', return_value='ollama/coder:1'))
+        self.enterContext(patch.object(linux.linux_sandbox, 'bwrap', return_value='/usr/bin/bwrap'))
+        self.enterContext(patch.multiple(coding, online=lambda *a: True, which=lambda name: name,
+                                         run=lambda *a: self.fail('unexpected install')))
+        self.enterContext(patch.multiple(plat, install_opencode=lambda: True, sandboxed=lambda *a: ['sandbox']))
+        for failure in ('profile', 'exit', 'answer', 'chat', 'check', None):
+            with self.subTest(failure=failure):
+                self.output.seek(0)
+                self.output.truncate()
+                replies = [(0, 'version'), (0, 'coder:1'), (0, 'READY'),
+                           (int(failure == 'exit'), 'error' if failure == 'answer' else 'READY')]
+                with patch.object(coding, 'capture', side_effect=replies), \
+                     patch.object(plat, 'make_sandbox_profile', return_value=failure != 'profile'), \
+                     patch.object(services, 'start', return_value=int(failure == 'chat')), \
+                     patch.object(plat, 'sandbox_check', return_value=int(failure == 'check')):
+                    self.assertEqual(coding.setup_coding(), int(failure is not None))
+                self.assertEqual('Start coding with' in self.output.getvalue(), failure is None)
 
     def test_full_setup_without_coding(self):
         components.save({'coding': False, 'desktop': False})

@@ -12,7 +12,9 @@ def component_choices(command=None):
         return components.validate({})
     choices = components.load()
     if command in ("code", "open-code", "coding-setup") and not choices["coding"]:
-        raise components.ComponentError("Coding is disabled. Enable coding in components.json and run setup-coding.sh.")
+        raise components.ComponentError(
+            "Coding is disabled. Enable coding in components.json, run bash setup.sh --skip-coding "
+            "for sandbox prerequisites, then bash setup-coding.sh. External Ollama must provide the configured coder model.")
     return choices
 
 

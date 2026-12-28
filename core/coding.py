@@ -97,10 +97,18 @@ def code(project=None):
 def setup_coding():
     """One-time (needs internet): installs the coding tools and proves they work offline."""
     component_choices("coding-setup")
-    paths.ensure_dirs(paths.LOGS, paths.WORKSPACE)
     plat = current()
     from .hardware import coder_model
     external = ollama.external_model()
+    linux = plat.name == "linux"
+    if linux:
+        from .platform import linux_sandbox
+        if not linux_sandbox.bwrap():
+            say("!! Missing bubblewrap (bwrap). Run bash setup.sh --skip-coding, then bash setup-coding.sh.")
+            if external:
+                say("Install the coder model separately on your external Ollama server before running bash setup-coding.sh.")
+            return 1
+    paths.ensure_dirs(paths.LOGS, paths.WORKSPACE)
     if external:
         ollama.check_external(coder_model().split("/", 1)[1])
     with logged("setup-coding.log"):
@@ -136,7 +144,8 @@ def setup_coding():
         else:
             out = "(couldn't build the sandbox profile)"
         os.remove(prof)
-        if "READY" in out:
+        agent_ready = "READY" in out and (not linux or rc == 0)
+        if agent_ready:
             say("  ✓ OpenCode works with the internet blocked (sandboxed)")
         else:
             say("  !! OpenCode did NOT work with the internet blocked. Output:")
@@ -144,9 +153,17 @@ def setup_coding():
                 say("     " + line)
 
         say("--- 3. Start chat (Mac installs and sandboxes Open Terminal if needed; Ubuntu AI terminal is opt-in for existing integrations only)")
-        services.start()
+        chat_status = services.start()
+        if linux and chat_status != 0:
+            say("!! Chat startup failed.")
+            return 1
 
         say("--- 4. Sandbox self-test")
-        plat.sandbox_check()
+        if linux:
+            if plat.sandbox_check(mode="agent") != 0 or not agent_ready:
+                say("!! Agent sandbox verification failed.")
+                return 1
+        else:
+            plat.sandbox_check()
         say(f"=== done. Start coding with: bash {os.path.join(paths.ROOT, 'code.sh')}   (or the chat's terminal if available) ===")
     return 0

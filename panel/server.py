@@ -543,8 +543,11 @@ def component_state():
 
     choices = components.load()
     actions = {
-        "coding": "Run coding setup before use." if choices["coding"] else "Setup and launches blocked.",
-        "terminal": "Run Start services and check Activity for the result.",
+        "coding": ("Run Apps and AI models for sandbox prerequisites, then coding setup. "
+                   "External Ollama must provide the configured coder model." if choices["coding"] else
+                   "Setup and launches blocked."),
+        "terminal": (("If bubblewrap is missing, run Apps and AI models first. " if choices["terminal"] else "")
+                     + "Run Start services and check Activity for the result."),
         "desktop": ("Run setup, then sign in again to check tray autostart." if choices["desktop"] else
                     "Restart to skip automatic launch. Existing autostart entries are kept."),
     }
