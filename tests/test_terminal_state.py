@@ -45,6 +45,7 @@ class TerminalTests(unittest.TestCase):
         self.workspace = str(self.home / 'workspace')
         self.enterContext(patch.dict(os.environ, HOME=tmp.name, LOCALLLM_ONLINE='1'))
         self.enterContext(patch.multiple(paths, WORKSPACE=self.workspace, STATE=tmp.name,
+                                         LOGS=str(self.home / 'logs'),
                                          SANDBOX_CONF=str(self.home / 'sandbox.conf'),
                                          ALLOWED_FOLDERS=str(self.home / 'folders')))
         spec = importlib.util.spec_from_file_location('configure', Path(paths.ROOT, 'configure-webui.py'))
@@ -104,6 +105,24 @@ class TerminalTests(unittest.TestCase):
         self.start.symlink_to(self.home / 'other')
         self.assertFalse(self.web.reconcile_terminal('session', False))
         self.assertFalse(self.posts)
+
+    def test_terminal_check_records_only_verified_facts(self):
+        record = Path(paths.LOGS, 'terminal-check')
+        self.rows = []
+        self.web.configure_terminal('session', False)
+        self.assertEqual(record.read_bytes(), b'off:absent')
+        self.web.configure_terminal('session', True)
+        self.assertEqual(record.read_bytes(), b'on:absent')
+        self.assertFalse(self.posts)
+        self.rows = [self.local]
+        self.web.configure_terminal('session', False)
+        self.assertEqual(record.read_bytes(), b'off:disabled')
+        with patch.object(Linux, 'sandbox_check', return_value=(0, '')):
+            self.web.configure_terminal('session', True)
+        self.assertEqual(record.read_bytes(), b'on:verified sandbox')
+        self.denied = False
+        self.web.configure_terminal('session', False)
+        self.assertEqual(record.read_bytes(), b'off:unknown')
 
     def test_disabled_fresh_does_not_install(self):
         self.rows = []

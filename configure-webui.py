@@ -335,7 +335,7 @@ def terminal_denied(token, mid):
 
 
 def observe_terminal(token):
-    """Read-only panel observation. Never wake a machine to check its health."""
+    """Read-only startup observation. Never wake a machine to check its health."""
     try:
         mid, _ = terminal_state.record()
         rows = machine_rows(token)
@@ -438,6 +438,22 @@ def reconcile_terminal(token: str, enabled: bool) -> bool:
     except (Exception, SystemExit):
         print("  !! AI terminal pending: cannot verify machine API, local files or sandbox")
     return False
+
+
+def configure_terminal(token, enabled):
+    verified = reconcile_terminal(token, enabled)
+    result = "verified sandbox" if enabled and verified else observe_terminal(token)
+    # Only fixed outcomes and the requested switch belong in the panel's snapshot.
+    choice = "on" if enabled else "off"
+    try:
+        os.makedirs(P.LOGS, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=P.LOGS) as tmp:
+            candidate = os.path.join(tmp, "terminal-check")
+            with open(candidate, "w", encoding="ascii") as out:
+                out.write(f"{choice}:{result}")
+            os.replace(candidate, os.path.join(P.LOGS, "terminal-check"))
+    except OSError:
+        print("  !! Cannot save AI terminal check for the panel")
 
 
 def ensure_desktop_terminal(token):
@@ -604,6 +620,13 @@ def assistant_ready(name):
 
 
 def main(candidate=None, pull=False):
+    if not compose.enabled() and sys.platform.startswith("linux"):
+        try:
+            os.unlink(os.path.join(P.LOGS, "terminal-check"))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            print("  !! Cannot clear previous AI terminal check")
     choices = None if compose.enabled() else component_choices()
     try:
         if compose.enabled():
@@ -652,7 +675,7 @@ def main(candidate=None, pull=False):
         install_sidebar_link()
 
     if not compose.enabled() and sys.platform.startswith("linux"):
-        reconcile_terminal(token, choices["terminal"])
+        configure_terminal(token, choices["terminal"])
 
     # 1. Library tool
     content = library_tool_source()
