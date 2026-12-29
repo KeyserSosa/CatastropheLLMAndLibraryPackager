@@ -597,17 +597,18 @@ def resolve(wanted, pkgs):
 
 def build_apt_repo(sources, arch, wanted, repo, howto):
     """Downloads `wanted` packages plus everything they depend on (beyond a base system) into a
-    self-contained apt repository at `repo` (pool/ + Packages). sources: [(base_url, suite, [components])],
+    self-contained apt repository at `repo` (pool/ + Packages). sources: [(base_url, suite, [components], compression)],
     later sources override earlier ones (so -updates wins)."""
     pkgs = {}
-    for base, suite, comps in sources:
+    for base, suite, comps, compression in sources:
+        decompress = {"xz": lzma.decompress, "gz": gzip.decompress}[compression]
         for comp in comps:
-            url = f"{base}/dists/{suite}/{comp}/binary-{arch}/Packages.xz"
+            url = f"{base}/dists/{suite}/{comp}/binary-{arch}/Packages.{compression}"
             say(f"  · package list: {url}")
             data = url_bytes(url)
             if not data:
                 return [f"couldn't download {url}"]
-            pkgs.update(parse_packages(lzma.decompress(data).decode("utf-8", "replace"), base))
+            pkgs.update(parse_packages(decompress(data).decode("utf-8", "replace"), base))
     chosen, missing = resolve(wanted, pkgs)
     pool = os.path.join(repo, "pool")
     os.makedirs(pool, exist_ok=True)
@@ -644,12 +645,15 @@ def build_apt_repo(sources, arch, wanted, repo, howto):
     return errs
 
 
+def pi_apt_sources(suite):
+    return [("http://deb.debian.org/debian", suite, ["main"], "xz"),
+            ("http://archive.raspberrypi.com/debian", suite, ["main"], "gz")]
+
+
 def fetch_pi_apt(item, rec):
     suite = item["params"].get("suite", "trixie")
     repo = os.path.join(PI, "apt", suite)
-    errs = build_apt_repo([("http://deb.debian.org/debian", suite, ["main"]),
-                           ("http://archive.raspberrypi.com/debian", suite, ["main"])],
-                          "arm64", item["params"]["packages"], repo,
+    errs = build_apt_repo(pi_apt_sources(suite), "arm64", item["params"]["packages"], repo,
                           f"On this computer: control panel > Software > 'Share with my network' (or bash software/serve.sh).\n"
                           f"On the Raspberry Pi (Raspberry Pi OS based on Debian {suite}):\n"
                           f"  echo 'deb [trusted=yes] http://YOUR-COMPUTER-NAME.local:8091/pi/apt/{suite} ./' | sudo tee /etc/apt/sources.list.d/localllm.list\n"
@@ -891,8 +895,8 @@ def install_slicer_plugins(item):
 
 # ------------------------------------------------------------------ Linux PCs (Ubuntu): apt repo + app downloads
 UBUNTU_SUITE, UBUNTU_ARCH = "noble", "amd64"   # Ubuntu 24.04 LTS on a normal (x86-64) PC
-UBUNTU_SOURCES = [("http://archive.ubuntu.com/ubuntu", s, ["main", "universe"]) for s in
-                  (UBUNTU_SUITE, UBUNTU_SUITE + "-updates")] + [("http://security.ubuntu.com/ubuntu", UBUNTU_SUITE + "-security", ["main", "universe"])]
+UBUNTU_SOURCES = [("http://archive.ubuntu.com/ubuntu", s, ["main", "universe"], "xz") for s in
+                  (UBUNTU_SUITE, UBUNTU_SUITE + "-updates")] + [("http://security.ubuntu.com/ubuntu", UBUNTU_SUITE + "-security", ["main", "universe"], "xz")]
 
 
 def _linux(item):
