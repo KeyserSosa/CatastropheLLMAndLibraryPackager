@@ -21,6 +21,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
 
 SW = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(SW)
@@ -755,6 +758,44 @@ def install_arduino_ide_config(item):
 
 
 # ------------------------------------------------------------------ VS Code
+def marketplace_urls(ns, name, target):
+    base = f"https://marketplace.visualstudio.com/_apis/public/gallery/publishers/{ns}/vsextensions/{name}/latest/vspackage"
+    return (f"{base}?targetPlatform={target}", base)
+
+
+def fetch_vsix(urls, dest, ns, name):
+    expected = (ns.casefold(), name.casefold())
+
+    def matches(publisher, extension):
+        return (isinstance(publisher, str) and isinstance(extension, str)
+                and (publisher.casefold(), extension.casefold()) == expected)
+
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(dest)) as directory:
+        tmp = os.path.join(directory, "extension.vsix")
+        for url in urls:
+            if subprocess.run(["curl", "-q", "-fsL", "--compressed", "-A", UA, "-o", tmp, url]).returncode:
+                continue
+            try:
+                with zipfile.ZipFile(tmp) as archive:
+                    manifest = ET.fromstring(archive.read("extension.vsixmanifest"))
+                    schema = "{http://schemas.microsoft.com/developer/vsx-schema/2011}"
+                    if manifest.tag != schema + "PackageManifest":
+                        continue
+                    identity = manifest.find(f"{schema}Metadata/{schema}Identity")
+                    if identity is None or not matches(identity.get("Publisher"), identity.get("Id")):
+                        continue
+                    package = json.loads(archive.read("extension/package.json"))
+                    if not isinstance(package, dict) or not matches(package.get("publisher"), package.get("name")):
+                        continue
+                    if archive.testzip() is not None:
+                        continue
+            except (OSError, LookupError, ValueError, RuntimeError, ET.ParseError, zipfile.BadZipFile, zlib.error):
+                continue
+            os.replace(tmp, dest)
+            return True
+    return False
+
+
 def fetch_vscode(item, rec):
     if IS_LINUX:
         errs = fetch_linux(item, rec)
@@ -776,16 +817,8 @@ def fetch_vscode(item, rec):
                 url = None
             if url:
                 break
-        if not url:
-            url = (f"https://marketplace.visualstudio.com/_apis/public/gallery/publishers/{ns}/vsextensions/{name}/latest/vspackage"
-                   f"?targetPlatform={target}")
-        tmp = dest + ".dl"
-        ok = subprocess.run(["curl", "-fsSL", "--compressed", "-A", UA, "-o", tmp, url]).returncode == 0
-        if ok and open(tmp, "rb").read(2) == b"PK":
-            os.replace(tmp, dest)
-        else:
-            if os.path.exists(tmp):
-                os.remove(tmp)
+        urls = (url,) if url else marketplace_urls(ns, name, target)
+        if not fetch_vsix(urls, dest, ns, name):
             errs.append(ext)
     rec["bytes"] = rec.get("bytes", 0) + du(VSX)
     return errs
