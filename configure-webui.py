@@ -15,6 +15,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core.platform import current as platform  # noqa: E402  (sandbox details differ per OS)
+from core import ollama  # noqa: E402
 from core import paths as P  # noqa: E402
 WEBUI = os.environ.get("WEBUI_URL", "http://127.0.0.1:3000")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
@@ -22,11 +23,6 @@ TOOL_ID = "offline_library"
 MODEL_ID = "offline-assistant"
 # First of these that is installed in Ollama becomes the base model.
 BASE_MODELS = ["qwen4:35b-a3b", "qwen3.6:35b", "qwen3:30b", "qwen3-coder:30b", "qwen3.8:27b", "qwen3:14b", "qwen3:8b", "qwen3:4b"]
-try:   # the model setup picked for this computer's graphics memory comes first
-    from core.hardware import chosen as _chosen
-    BASE_MODELS.insert(0, _chosen()["main"])
-except Exception:
-    pass
 
 
 def req(method, path, body=None, token=None, base=WEBUI, timeout=30):
@@ -316,13 +312,40 @@ def ensure_terminal(token):
             print(f"  ✓ AI terminal sandboxed: sees only workspace/{extra}; no internet")
 
 
+def external_connection_ok(token):
+    """Saved WebUI connections can take precedence over the launch environment."""
+    try:
+        code, config = req("GET", "/ollama/config", token=token)
+    except Exception:
+        # Transport and decoding errors may contain private connection details.
+        return False
+    if code != 200 or not isinstance(config, dict) or config.get("ENABLE_OLLAMA_API") is not True:
+        return False
+    urls = config.get("OLLAMA_BASE_URLS")
+    if not isinstance(urls, list) or len(urls) != 1:
+        return False
+    allowed = [f"http://{host}:{P.OLLAMA_PORT}{suffix}"
+               for host in ("127.0.0.1", "localhost") for suffix in ("", "/")]
+    # Don't trust per-connection overrides we can't verify.
+    overrides = config.get("OLLAMA_API_CONFIGS")
+    return urls[0] in allowed and overrides in ({}, {"0": {}}, {"0": {"enable": True}})
+
+
 def main():
+    try:
+        main_model = ollama.external_model()
+        if main_model:
+            ollama.check_external(main_model)
+    except ollama.ExternalError as e:
+        print(f"  !! {e}")
+        return 1
     wait = int(sys.argv[1]) if len(sys.argv) > 1 else 240
     if not wait_for_webui(wait):
         print("  !! Open WebUI didn't come up; run `bash start.sh` again later.")
         return 1
 
-    install_sidebar_link()
+    if not main_model:
+        install_sidebar_link()
 
     # No-login mode: sign-in with empty credentials returns the built-in admin's token.
     code, res = req("POST", "/api/v1/auths/signin", {"email": "", "password": ""})
@@ -330,6 +353,12 @@ def main():
     if not token:
         print(f"  !! couldn't sign in to Open WebUI ({code}). Is login turned on?")
         return 1
+
+    if main_model:
+        if not external_connection_ok(token):
+            print("  !! Cannot verify external Ollama in Open WebUI. Check Admin Settings > Connections.")
+            return 1
+        install_sidebar_link()
 
     # 1. Library tool
     with open(os.path.join(HERE, "kiwix_library_tool.py")) as f:
@@ -355,12 +384,20 @@ def main():
             return 1
 
     # 2. Offline Assistant model
-    try:
-        _, tags = req("GET", "/api/tags", base=OLLAMA, timeout=10)
-        installed = {m["name"] for m in (tags or {}).get("models", [])}
-    except Exception:
-        installed = set()
-    base = next((m for m in BASE_MODELS if m in installed), None)
+    if main_model:
+        base = ollama.canonical(main_model)
+    else:
+        try:
+            from core.hardware import chosen
+            BASE_MODELS.insert(0, chosen()["main"])
+        except Exception:
+            pass
+        try:
+            _, tags = req("GET", "/api/tags", base=OLLAMA, timeout=10)
+            installed = {m["name"] for m in (tags or {}).get("models", [])}
+        except Exception:
+            installed = set()
+        base = next((m for m in BASE_MODELS if m in installed), None)
     if not base:
         print("  !! no suitable base model in Ollama yet; run setup.sh, then start.sh again.")
         return 1
@@ -388,6 +425,9 @@ def main():
     else:
         code, res = req("POST", "/api/v1/models/create", model, token=token)
         print(f"  ✓ Offline Assistant created (base {base})" if code == 200 else f"  !! model create failed ({code}): {res}")
+
+    if main_model and code != 200:
+        return 1
 
     # AI terminal (Open Terminal) inside the sandbox
     try:

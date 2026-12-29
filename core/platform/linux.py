@@ -11,7 +11,7 @@ import socket
 import subprocess
 import tempfile
 
-from .. import paths
+from .. import ollama, paths
 from ..util import capture, fetch_text, run, say, spawn, which
 from . import linux_sandbox
 from .base import Platform
@@ -49,13 +49,14 @@ class Linux(Platform):
 
     # ------------------------------------------------------------------ installing
     def install_prerequisites(self):
+        external = ollama.external_model()
         missing = [p for p in APT_PACKAGES if capture(["dpkg", "-s", p])[0] != 0]
         missing = [p for p in missing if capture(["apt-cache", "show", p])[0] == 0]   # names differ between releases
         if missing and which("apt-get"):
             say(f"Installing system packages: {' '.join(missing)} (asks for your password)")
             if _sudo(["apt-get", "update", "-q"]) != 0 or _sudo(["apt-get", "install", "-y", "-q", *missing]) != 0:
                 say("!! Couldn't install system packages. Run install.sh from a terminal so it can ask for your password.")
-        if not which("ollama"):
+        if not external and not which("ollama"):
             say("Installing Ollama (official installer; asks for your password)...")
             if not os.isatty(0):
                 say("!! Ollama's installer needs a terminal for the password. Run: bash install.sh")
@@ -66,8 +67,9 @@ class Linux(Platform):
             run(["/bin/sh", "-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"])
         if not self.kiwix_serve():
             self._kiwix_from_kiwix_org() or (which("apt-get") and _sudo(["apt-get", "install", "-y", "-q", "kiwix-tools"]))
-        self._gpu_advice()
-        return bool(which("ollama")) and bool(which("uv"))
+        if not external:
+            self._gpu_advice()
+        return (bool(external) or bool(which("ollama"))) and bool(which("uv"))
 
     def _ensure_bwrap(self):
         """Ubuntu 24.04+ blocks unprivileged user namespaces unless an AppArmor profile allows the
@@ -134,6 +136,9 @@ class Linux(Platform):
 
     def build_tray_app(self):
         """Tray icon + app-menu entries (needs python3-gi and the AppIndicator library from apt)."""
+        if ollama.external_model() and paths.STATE != paths.ROOT:
+            say("Skipping desktop launchers: they cannot inherit LOCALLLM_STATE. Run panel.sh from this shell.")
+            return True
         icon = os.path.join(paths.ROOT, "menubar", "icon.svg")
         tray = os.path.join(paths.ROOT, "menubar", "linux_tray.py")
         os.makedirs(APPS, exist_ok=True)
@@ -166,6 +171,8 @@ class Linux(Platform):
         return capture(["systemctl", "cat", "ollama"])[0] == 0
 
     def configure_ollama(self, settings):
+        if ollama.external_model():
+            return
         if self._has_service():
             body = "[Service]\n" + "".join(f'Environment="{k}={v}"\n' for k, v in settings.items())
             try:
@@ -185,6 +192,8 @@ class Linux(Platform):
             f.write("".join(f"{k}={v}\n" for k, v in settings.items()))
 
     def start_ollama(self):
+        if ollama.external_model():
+            return
         from ..util import http_ok
         if http_ok("http://127.0.0.1:11434/api/version"):
             return
@@ -202,6 +211,8 @@ class Linux(Platform):
             spawn(["ollama", "serve"], "ollama.log", extra_env=env)
 
     def restart_ollama(self):
+        if ollama.external_model():
+            return
         if self._has_service():
             _sudo(["systemctl", "restart", "ollama"])
         else:
@@ -269,6 +280,8 @@ class Linux(Platform):
 
     # ------------------------------------------------------------------ monthly schedule (systemd user timer)
     def schedule_monthly(self):
+        if ollama.external_model() and paths.STATE != paths.ROOT:
+            raise ollama.ExternalError("Monthly sync cannot inherit LOCALLLM_STATE; run sync.sh manually.")
         os.makedirs(USER_UNITS, exist_ok=True)
         with open(SERVICE, "w") as f:
             f.write(f"[Unit]\nDescription=LocalLLM monthly library + model update\n\n[Service]\nType=oneshot\n"

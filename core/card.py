@@ -17,7 +17,7 @@ import shutil
 import sys
 import time
 
-from . import gpt, paths
+from . import gpt, ollama, paths
 from .platform import current
 from .share import _skip as share_skip
 from .util import human, say
@@ -151,6 +151,8 @@ def card_model_names():
 def ensure_card_models():
     """Downloads (into this computer's Ollama) the card models that aren't here yet. Needs internet."""
     from .util import online, run
+    if ollama.external_model():
+        return False
     have = set(list_models(ollama_models_dir()))
     missing = [m for m in card_model_names() if m not in have and m + ":latest" not in have]
     if not missing:
@@ -389,7 +391,7 @@ def import_from(src):
         _copy_tree(sw, paths.SOFTWARE, label="software",
                    skip=lambda rel: rel in ("manage.py", "offline-env.sh", "serve.sh") or rel.startswith("bin" + os.sep))
     models_src = os.path.join(os.path.dirname(root), "models")
-    if os.path.isdir(os.path.join(models_src, "manifests")):
+    if not ollama.external_model() and os.path.isdir(os.path.join(models_src, "manifests")):
         dst = ollama_models_dir()
         probe = dst
         while not os.path.exists(probe):

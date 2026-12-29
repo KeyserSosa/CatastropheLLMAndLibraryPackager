@@ -48,6 +48,46 @@ folders, drives, and live task logs. Only reachable from this computer; actions 
 - `nomic-embed-text` – document search
 Context window is 64K.
 
+### Ubuntu: use an existing Ollama service
+
+By default LocalLLM manages Ollama. To opt out **before setup**, put a file named
+`external-ollama.json` in the LocalLLM directory (or in `LOCALLLM_STATE` if set):
+
+```json
+{"main":"qwen2.5:14b"}
+```
+
+Choose an installed, tool-capable chat model. Start Ollama yourself on
+`127.0.0.1:11434` with that model and `nomic-embed-text` installed. A missing
+tag suffix means `:latest`. Run `bash setup.sh --skip-coding`, then
+`bash start.sh`. No Ollama CLI is needed. Setup still installs other prerequisites.
+Coding requires its own configured coder model to be installed separately.
+
+Set the context window on your external Ollama service. With `qwen2.5:14b`,
+a 32768-token window worked for offline library searches; 4096 tokens truncated
+the prompt. LocalLLM doesn't adjust the service for you.
+
+Saved Open WebUI settings can override the launch environment. If startup can't
+verify the connection, it exits without opening a browser or rewriting settings.
+Open `http://127.0.0.1:3000` manually and check **Admin Settings → Connections**.
+Enable Ollama with exactly one URL, `http://127.0.0.1:11434` (or `localhost`
+on the same port), without custom connection overrides. Save and rerun
+`bash start.sh`. If the settings already match, check that your WebUI version
+supports the authenticated `GET /ollama/config` endpoint.
+
+Setup, start and status report an invalid selection, an unreachable `/api/tags`
+endpoint or missing models instead of installing anything to fix Ollama.
+The panel's Models tab is read-only; sync updates the library only. Card tools
+won't fetch missing models or import models into the local store. LocalLLM
+doesn't change your managed `models.json` selection. Stop chat and the panel
+before switching modes; removing the file restores managed behavior.
+
+Use the **same state directory for every invocation**, including the panel.
+With a custom state directory, use `bash panel.sh` and `bash sync.sh` from
+that environment; desktop launcher installation and enabling monthly sync
+are skipped or refused because they don't inherit that directory. Disable
+any existing unscoped timer and avoid old launchers before opting in.
+
 ## Keeping it up to date
 - `bash sync.sh` – only fetches collections with a newer release; updates models.
 - The control panel checks daily for newer releases (badge in the panel and menu bar, optional notification); nothing downloads by itself.

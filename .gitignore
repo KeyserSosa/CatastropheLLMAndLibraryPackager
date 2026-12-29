@@ -7,6 +7,7 @@ logs/
 library/
 documents/
 models.json
+external-ollama.json
 settings.json
 library-selection.*
 allowed-folders.txt
