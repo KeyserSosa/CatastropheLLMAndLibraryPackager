@@ -131,6 +131,10 @@ def sudo(cmd):
     return rc
 
 
+def select_asset(assets, rx):
+    return next((a for a in assets if rx.search(a["name"])), None)
+
+
 def github_asset(repo, pattern):
     """The latest release's download whose file name matches the regex, or None.
     Uses the GitHub API, or the release web page if the API refuses (rate limits)."""
@@ -138,7 +142,7 @@ def github_asset(repo, pattern):
     data = url_text(f"https://api.github.com/repos/{repo}/releases/latest")
     try:
         assets = json.loads(data)["assets"]
-        return next((a for a in assets if rx.search(a["name"])), None)
+        return select_asset(assets, rx)
     except Exception:
         pass
     final = out(["curl", "-sIL", "-o", os.devnull, "-w", "%{url_effective}", "-A", UA,

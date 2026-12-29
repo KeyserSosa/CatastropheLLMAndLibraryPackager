@@ -376,7 +376,7 @@
     "github": [
      {
       "repo": "duckdb/duckdb",
-      "match": "^duckdb_cli-linux-amd64\\.zip$"
+      "match": "^duckdb-cli-linux-amd64\\.tar\\.gz$"
      }
     ]
    }
@@ -777,7 +777,7 @@
      },
      {
       "repo": "SoftFever/OrcaSlicer",
-      "match": "Linux.*Ubuntu2404.*\\.AppImage$"
+      "match": "^OrcaSlicer_Linux_AppImage_Ubuntu2404_V[0-9.]+\\.AppImage$"
      },
      {
       "repo": "Ultimaker/Cura",
