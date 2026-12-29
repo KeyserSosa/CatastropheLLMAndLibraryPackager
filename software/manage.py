@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -326,15 +327,39 @@ def _node_lts():
     return lts["version"] if lts else None
 
 
-def _fetch_node_tarball(v, plat, keep_glob):
+def _host_node_platform():
+    return NODE_PLAT["darwin" if IS_MAC else "linux"]
+
+
+def _fetch_node_tarball(v, plat, keep_glob, *, install_host=False):
     name = f"node-{v}-{plat}.tar.xz" if plat.startswith("linux") else f"node-{v}-{plat}.tar.gz"
     dest = os.path.join(SW, "node", name)
-    if not os.path.exists(dest):
-        if not fetch_url(f"https://nodejs.org/dist/{v}/{name}", dest):
+    if os.path.exists(dest):
+        if install_host and not _install_host_node(dest, v, plat):
             return None
-        for old in glob.glob(os.path.join(SW, "node", keep_glob)):
-            if old != dest:
-                os.remove(old)
+        return dest
+
+    url = f"https://nodejs.org/dist/{v}/{name}"
+    if plat == _host_node_platform():
+        parent = os.path.dirname(dest)
+        os.makedirs(parent, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            staged = os.path.join(tmp, name)
+            if not fetch_url(url, staged):
+                return None
+            if not _install_host_node(staged, v, plat, validate_only=True):
+                return None
+            try:
+                os.replace(staged, dest)
+            except OSError:
+                return None
+        if install_host and not _install_host_node(dest, v, plat):
+            return None
+    elif not fetch_url(url, dest):
+        return None
+    for old in glob.glob(os.path.join(SW, "node", keep_glob)):
+        if old != dest:
+            os.remove(old)
     return dest
 
 
@@ -344,20 +369,70 @@ def ensure_host_node(v=None):
         return True
     if os.path.exists(os.path.join(NODE_HOST, "bin", "npm")):
         return True
-    plat = NODE_PLAT.get("darwin" if IS_MAC else "linux")
+    plat = _host_node_platform()
     v = v or _node_lts()
     if not plat or not v:
         return False
-    tb = _fetch_node_tarball(v, plat, f"node-*-{plat}.tar.*")
-    if not tb:
+    return bool(_fetch_node_tarball(v, plat, f"node-*-{plat}.tar.*", install_host=True))
+
+
+def _install_host_node(tb, v, plat, *, validate_only=False):
+    if not hasattr(tarfile, "data_filter"):
         return False
-    tmp = tempfile.mkdtemp(dir=os.path.join(SW, "node"))
-    run(["tar", "-xf", tb, "-C", tmp], ENV, quiet=True)
-    inner = os.path.join(tmp, os.listdir(tmp)[0])
-    shutil.rmtree(NODE_HOST, ignore_errors=True)
-    os.replace(inner, NODE_HOST)
-    shutil.rmtree(tmp, ignore_errors=True)
-    return os.path.exists(os.path.join(NODE_HOST, "bin", "npm"))
+    parent = os.path.dirname(NODE_HOST)
+    try:
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            with tarfile.open(tb, "r:*") as archive:
+                try:
+                    archive.extractall(tmp, filter="data")
+                except (KeyError, ValueError):  # Missing hard-link target or invalid path.
+                    return False
+            name = f"node-{v}-{plat}"
+            inner = os.path.join(tmp, name)
+            if os.listdir(tmp) != [name] or os.path.islink(inner) or not os.path.isdir(inner):
+                return False
+            # Check relative links under the installed name before touching the live tree.
+            staged = os.path.join(tmp, os.path.basename(NODE_HOST))
+            os.replace(inner, staged)
+
+            # The data filter confines links to tmp, but only staged is installed.
+            def scan_failed(error):
+                raise error
+
+            root = os.path.realpath(staged)
+            for directory, dirs, files in os.walk(root, onerror=scan_failed):
+                for entry in dirs + files:
+                    path = os.path.join(directory, entry)
+                    if os.path.islink(path):
+                        target = os.path.realpath(path, strict=True)
+                        if os.path.commonpath((root, target)) != root:
+                            return False
+            for tool in ("node", "npm"):
+                path = os.path.join(staged, "bin", tool)
+                if not os.path.isfile(path) or not os.access(path, os.X_OK):
+                    return False
+
+            if validate_only:
+                return True
+
+            # Keep the backup outside staging so even a failed rollback preserves it.
+            backup = None
+            if os.path.lexists(NODE_HOST):
+                if os.path.islink(NODE_HOST) or not os.path.isdir(NODE_HOST):
+                    return False
+                backup = tempfile.mkdtemp(dir=parent)
+                os.replace(NODE_HOST, backup)
+            try:
+                os.replace(staged, NODE_HOST)
+            except OSError:
+                if backup:
+                    os.replace(backup, NODE_HOST)
+                raise
+            if backup:
+                shutil.rmtree(backup, ignore_errors=True)
+            return True
+    except (tarfile.TarError, OSError, EOFError, lzma.LZMAError):
+        return False
 
 
 def fetch_node(item, rec):
@@ -370,9 +445,12 @@ def fetch_node(item, rec):
         if run(["brew", "fetch", "--deps", "--retry", "node"], BREW_ENV, quiet=True) != 0:
             errs.append("brew fetch node failed")
     say(f"  · Node.js {v} LTS for this computer (kept in software/node/host)")
-    if not ensure_host_node(v):
+    host_ready = ensure_host_node(v)
+    if not host_ready:
         errs.append("Node.js for this computer: download failed")
     for label, plat in (("Linux PCs", "linux-x64"), ("Raspberry Pi", "linux-arm64"), ("Macs", "darwin-arm64")):
+        if not host_ready and plat == _host_node_platform():
+            continue
         say(f"  · Node.js {v} LTS for {label}")
         if not _fetch_node_tarball(v, plat, f"node-*-{plat}.tar.*"):
             errs.append(f"Node.js for {label}: download failed")

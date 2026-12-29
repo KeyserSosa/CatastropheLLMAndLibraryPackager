@@ -87,6 +87,9 @@ board cores + popular libraries, KiCad, VS Code + extensions). Stored in `softwa
 Copy this folder (without `library/`, `webui-data/`, `webui-static/`, `logs/`, `documents/`, `workspace/`) and run `bash install.sh`.
 
 ## Linux (Ubuntu)
+The bundled Node.js runtime needs `libatomic.so.1`. If missing, install it before setup with
+`sudo apt install libatomic1`.
+
 Same setup on an Ubuntu 24.04 PC: `bash install.sh` (asks for your password for system packages and
 Ollama). An NVIDIA graphics card makes the AI fast; setup picks models that fit its memory (24 GB cards
 get the 30B models, 8-12 GB cards 8B/7B). Afterwards: "LocalLLM Control Panel" in the app menu and a
