@@ -261,6 +261,44 @@ Ollama). An NVIDIA graphics card makes the AI fast; setup picks models that fit 
 get the 30B models, 8-12 GB cards 8B/7B). Afterwards: "LocalLLM Control Panel" in the app menu and a
 tray icon at the top right. The AI sandbox uses bubblewrap (see `sandbox/README.md`).
 
+### Fetching offline Ubuntu packages
+
+Choose the **destination**, not the downloader. Ubuntu APT bundles target amd64.
+Fetch, status and remove default to **24.04 (Noble)** for the native bootable USB,
+even on a 26.04 downloader. Set `LOCALLLM_UBUNTU_TARGET=24.04` or
+`LOCALLLM_UBUNTU_TARGET=26.04` (Resolute). For example, without sudo:
+
+```sh
+LOCALLLM_UBUNTU_TARGET=26.04 python3 software/manage.py fetch postgres cad-apps
+LOCALLLM_UBUNTU_TARGET=26.04 python3 software/manage.py status
+LOCALLLM_UBUNTU_TARGET=26.04 ./panel.sh
+```
+
+Start a fresh panel with that environment (an already-running panel keeps its
+setting), including on the destination so the matching Install buttons appear.
+For CLI install on the destination, run `python3 software/manage.py install postgres`.
+Install checks /etc/os-release and dpkg architecture; leave the variable unset or
+set it to the matching release. Unsupported hosts, mismatches and missing or
+incorrect repository markers are refused before sudo. Re-fetch unversioned
+repositories; they are never used for installation.
+
+For fetching, use an Ubuntu amd64 machine.
+This needs `apt-get`, the Ubuntu archive keyring, CA certificates, `curl` and `dpkg-deb`.
+Set `https_proxy` (or `http_proxy` as fallback) if required. A single invocation shares
+temporary lists and verified downloads across bundles; allow spare space in `TMPDIR`.
+APT solves against the selected release's signed base, updates and security indexes with an empty installed
+package list. Each bundle includes Essential packages and their dependencies so APT can upgrade
+installed base tools that require exact library versions. Only the requested packages are named
+at install time. The bundle omits optional recommendations and translation indexes.
+A failed solve or checksum check leaves the previous `software/ubuntu/RELEASE-amd64/ID/`
+intact. Retry the command to refresh the indexes. Removing a release leaves
+other releases' repositories and shared apps they use in place.
+
+Neither release offers picotool or FreeCAD in main + universe. The Arduino CLI
+bundle includes avrdude, dfu-util, stlink-tools and openocd from APT, **not picotool**.
+The CAD bundle includes OpenSCAD and LibreCAD, **not FreeCAD**. PostgreSQL extensions
+use version 16 on Noble and 18 on Resolute.
+
 ## LocalLLM drive (carry it, install from it, or boot a PC)
 Control panel > Setup > *LocalLLM drive*:
 - **Copy everything onto a drive**: copies LocalLLM, the library, documents, software and models onto a plugged-in
@@ -299,7 +337,7 @@ and **Copy here** (carry/install), or **Build** + **Write a boot drive** (boot a
 (F12/F11/F8/Esc) and pick "UEFI: <drive name>". Turn off Secure Boot if the PC refuses. Macs can't boot it, but can read and update it.
 
 ## CAD and 3D printing
-Software tab > *CAD & 3D printing*: FreeCAD, OpenSCAD, LibreCAD, Blender, Python CAD packages,
+Software tab > *CAD & 3D printing*: FreeCAD (Mac only), OpenSCAD, LibreCAD, Blender, Python CAD packages,
 slicers (Bambu Studio, OrcaSlicer, PrusaSlicer, Cura), an offline copy of Bambu's network plugin,
 OctoPrint and Klipper/Mainsail/Fluidd. Bambu printers print with no internet in **LAN Only** mode
 (printer settings > LAN Only; enter the printer's access code in Bambu Studio/OrcaSlicer). The slicer

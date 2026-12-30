@@ -13,7 +13,7 @@ COMPOSE_MARKERS = {"webui", "state", "models", "library", "documents", "software
 EXCLUDE_DIRS = {"data", "webui", "state", "models", "library", "documents", "webui-data", "webui-static",
                 "logs", "workspace", "bin", "__pycache__",
                 "LocalLLM.app", ".git", "backup-before-core-refactor"}
-EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino", "vscode"}
+EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino", "vscode", "ubuntu", "apps"}
 EXCLUDE_FILES = [".env", ".webui_secret_key", "library-selection.*", ".DS_Store", "*.zip", "settings.json",
                  ".panel-items.txt", "allowed-folders.txt", "*.pyc", "models.json", "external-ollama.json"]
 
