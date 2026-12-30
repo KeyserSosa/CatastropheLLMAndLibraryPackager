@@ -3,7 +3,7 @@
   if (window.__offlineLibraryLink) return;
   window.__offlineLibraryLink = true;
   var MARK = 'offline-library-link';
-  var URL = location.protocol + '//' + location.hostname + ':8090/';
+  var URL = /* library origin */ null || location.protocol + '//' + location.hostname + ':8090/';
   var ICON = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="size-3.75" style="width:15px;height:15px">' +
     '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z"/><path d="M12 6.5v13"/></svg>';
 
