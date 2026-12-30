@@ -55,6 +55,20 @@ class ComposeTests(unittest.TestCase):
         for key in ('OLLAMA_BASE_URL', 'OLLAMA_BASE_URLS'):
             self.assertEqual(external['webui']['environment'][key], endpoint)
 
+    def test_managed_ollama_context_length(self):
+        override = 'CHAT_PORT=13000\nOLLAMA_CONTEXT_LENGTH=32768\n'
+        for mode, settings, expected in [
+            (None, '', {'ollama': '16384'}),
+            ('gpu', override, {'ollama': '32768'}),
+            ('external', override + 'OLLAMA_URL=http://provider:11434\n', {}),
+        ]:
+            with self.subTest(mode=mode):
+                services = render(mode, settings)
+                contexts = {name: service['environment']['OLLAMA_CONTEXT_LENGTH']
+                            for name, service in services.items()
+                            if 'OLLAMA_CONTEXT_LENGTH' in service.get('environment', {})}
+                self.assertEqual(contexts, expected)
+
     def test_loopback_only(self):
         for chat, panel, library, settings in [
             (3000, 8899, 8090, ''),
