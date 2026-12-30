@@ -9,6 +9,8 @@
 Everything lives in LocalLLM/software/. `source software/offline-env.sh` makes brew, pip, uv, npm and
 arduino-cli use these offline copies. Standard library only.
 """
+import atexit
+from email.parser import Parser
 import glob
 import gzip
 import hashlib
@@ -25,6 +27,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 SW = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(SW)
@@ -1006,8 +1010,157 @@ def install_slicer_plugins(item):
 
 # ------------------------------------------------------------------ Linux PCs (Ubuntu): apt repo + app downloads
 UBUNTU_SUITE, UBUNTU_ARCH = "noble", "amd64"   # Ubuntu 24.04 LTS on a normal (x86-64) PC
-UBUNTU_SOURCES = [("http://archive.ubuntu.com/ubuntu", s, ["main", "universe"], "xz") for s in
-                  (UBUNTU_SUITE, UBUNTU_SUITE + "-updates")] + [("http://security.ubuntu.com/ubuntu", UBUNTU_SUITE + "-security", ["main", "universe"], "xz")]
+UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+_ubuntu_archive = None
+
+
+class UbuntuArchive:
+    """One private APT snapshot and content cache per fetch process."""
+
+    def __init__(self, local_source=None):
+        self.temp = tempfile.TemporaryDirectory(prefix="ubuntu-apt-")
+        self.root = Path(self.temp.name).resolve()
+        self.local = Path(local_source).resolve() if local_source is not None else None
+        self.updated = False
+        self.env = dict(os.environ, APT_CONFIG=str(self.root / "apt.conf"), LC_ALL="C")
+        if "http_proxy" in self.env:
+            self.env.setdefault("https_proxy", self.env["http_proxy"])
+        for directory in ("etc/apt.conf.d", "etc/sources.list.d", "etc/preferences.d",
+                          "etc/trusted.gpg.d", "state/lists/partial", "cache/archives/partial", "log"):
+            (self.root / directory).mkdir(parents=True)
+        (self.root / "state/status").touch()
+        (self.root / "apt.conf").write_text(f"""
+Dir::Etc "{self.root}/etc/";
+Dir::Etc::main "-";
+Dir::State "{self.root}/state/";
+Dir::State::status "{self.root}/state/status";
+Dir::Cache "{self.root}/cache/";
+Dir::Cache::pkgcache "";
+Dir::Cache::srcpkgcache "";
+Dir::Log "{self.root}/log/";
+APT::Architecture "{UBUNTU_ARCH}";
+APT::Architectures {{ "{UBUNTU_ARCH}"; }};
+Acquire::Languages "none";
+Acquire::https::AllowRedirect "false";
+APT::Update::Error-Mode "any";
+""")
+        if self.local:
+            sources = f"deb [trusted=yes] {self.local.as_uri()} ./\n"
+        else:
+            sources = "".join(
+                f"deb [arch={UBUNTU_ARCH} signed-by={UBUNTU_KEYRING}] https://{host}.ubuntu.com/ubuntu "
+                f"{UBUNTU_SUITE}{suffix} main universe\n"
+                for host, suffix in (("archive", ""), ("archive", "-updates"), ("security", "-security")))
+        (self.root / "etc/sources.list").write_text(sources)
+
+    def close(self):
+        self.temp.cleanup()
+
+    def apt(self, *args):
+        result = subprocess.run(["apt-get", *args], env=self.env, cwd=self.root,
+                                capture_output=True, text=True)
+        if result.returncode:
+            # APT diagnostics may include proxy credentials.
+            action = "update" if args == ("update",) else "solve"
+            raise ValueError(f"apt-get {action} failed ({result.returncode})")
+        return result.stdout
+
+    @staticmethod
+    def download_command(uri, partial):
+        return ["curl", "-q", "--proto", "=https", "-fs", "--retry", "3",
+                "--connect-timeout", "30", "--max-time", "900", "-o", partial, uri]
+
+    def artifact(self, uri, size, digest):
+        url = urlsplit(uri)
+        name = Path(unquote(url.path)).name
+        if not re.fullmatch(r"[a-zA-Z0-9.+_~:-]+\.deb", name):
+            raise ValueError("invalid APT filename")
+        cached = self.root / digest
+        if not cached.exists():
+            if self.local:
+                source = Path(unquote(url.path)).resolve()
+                if url.scheme != "file" or self.local not in source.parents:
+                    raise ValueError("invalid local package path")
+                shutil.copyfile(source, cached)
+            else:
+                if url.scheme != "https" or url.netloc not in ("archive.ubuntu.com", "security.ubuntu.com"):
+                    raise ValueError("unexpected Ubuntu package origin")
+                partial = cached.with_suffix(".part")
+                subprocess.run(self.download_command(uri, partial), env=self.env, check=True)
+                partial.replace(cached)
+        checksum = hashlib.sha256()
+        with cached.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                checksum.update(block)
+        if cached.stat().st_size != size or checksum.hexdigest() != digest:
+            cached.unlink()
+            raise ValueError(f"checksum mismatch: {name}")
+        return cached, name
+
+    def build(self, wanted, repo, howto):
+        repo = Path(repo)
+        try:
+            if not wanted or not all(re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", n) for n in wanted):
+                raise ValueError("invalid Ubuntu package request")
+            if not self.updated:
+                self.apt("update")
+                self.updated = True
+            plan = self.apt("-qq", "--print-uris", "--download-only", "--no-install-recommends",
+                            "-o", "Acquire::ForceHash=SHA256", "install", *wanted)
+            repo.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=repo.parent) as tmp:
+                stage = Path(tmp) / "repo"
+                (stage / "pool").mkdir(parents=True)
+                stanzas = []
+                selected = set()
+                lines = plan.splitlines()
+                for i, line in enumerate(lines, 1):
+                    match = re.fullmatch(r"'([^']+)' \S+ (\d+) SHA256:([0-9a-f]{64})", line)
+                    if not match:
+                        raise ValueError("missing SHA256 in APT plan")
+                    uri, size, digest = match.groups()
+                    cached, name = self.artifact(uri, int(size), digest)
+                    dest = stage / "pool" / name
+                    shutil.copyfile(cached, dest)
+                    control = subprocess.check_output(["dpkg-deb", "-f", dest], text=True,
+                                                      stderr=subprocess.PIPE)
+                    fields = Parser().parsestr(control)
+                    selected.add(fields["Package"])
+                    for group in dep_names(fields.get("Provides")):
+                        selected.update(group)
+                    stanzas.append(f"{control.rstrip()}\nFilename: pool/{name}\nSize: {size}\nSHA256: {digest}\n\n")
+                    if i % 25 == 0 or (i == len(lines) and i > 25):
+                        say(f"    {i}/{len(lines)}")
+                # apt-get can interpret missing names as regexes or removal requests.
+                missing = set(wanted) - selected
+                if missing:
+                    raise ValueError("not selected by APT: " + ", ".join(sorted(missing)))
+                index = "".join(stanzas).encode()
+                (stage / "Packages").write_bytes(index)
+                (stage / "Packages.gz").write_bytes(gzip.compress(index))
+                (stage / "HOW-TO-USE.txt").write_text(howto)
+                if not repo.exists():
+                    stage.rename(repo)
+                else:
+                    # Staging cleanup must never own the only usable archive.
+                    backup = Path(tempfile.mkdtemp(dir=repo.parent, prefix=f".{repo.name}-backup-"))
+                    previous = backup / "previous"
+                    try:
+                        repo.rename(previous)
+                        stage.rename(repo)
+                    except BaseException as failure:
+                        try:
+                            if previous.exists():
+                                previous.rename(repo)
+                            backup.rmdir()
+                        except OSError as rollback:
+                            say(f"Ubuntu APT rollback failed; check {backup}: {rollback}")
+                            raise failure from rollback
+                        raise
+                    shutil.rmtree(backup)
+            return []
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            return [f"Ubuntu APT ({', '.join(wanted)}): {exc}"]
 
 
 def _linux(item):
@@ -1018,9 +1171,13 @@ def fetch_linux(item, rec):
     spec, errs = _linux(item), []
     if spec.get("apt"):
         repo = os.path.join(UBUNTU, item["id"])
-        errs += build_apt_repo(UBUNTU_SOURCES, UBUNTU_ARCH, spec["apt"], repo,
-                               f"Install with the control panel (Software > {item['title']} > Install), or:\n"
-                               f"  python3 software/manage.py install {item['id']}\n")
+        global _ubuntu_archive
+        if _ubuntu_archive is None:
+            _ubuntu_archive = UbuntuArchive()
+            atexit.register(_ubuntu_archive.close)
+        howto = (f"Install with the control panel (Software > {item['title']} > Install), or:\n"
+                 f"  python3 software/manage.py install {item['id']}\n")
+        errs += _ubuntu_archive.build(spec["apt"], repo, howto)
     appdir = os.path.join(APPS, item["id"])
     keep = set()
     for g in spec.get("github", []):

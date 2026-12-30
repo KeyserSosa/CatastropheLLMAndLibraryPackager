@@ -135,6 +135,17 @@ Ollama). An NVIDIA graphics card makes the AI fast; setup picks models that fit 
 get the 30B models, 8-12 GB cards 8B/7B). Afterwards: "LocalLLM Control Panel" in the app menu and a
 tray icon at the top right. The AI sandbox uses bubblewrap (see `sandbox/README.md`).
 
+### Fetching offline Ubuntu packages
+
+On Ubuntu 24.04 amd64, run `python3 software/manage.py fetch ID [ID ...]` without sudo.
+This needs `apt-get`, the Ubuntu archive keyring, CA certificates, `curl` and `dpkg-deb`.
+Set `https_proxy` (or `http_proxy` as fallback) if required. A single invocation shares
+temporary lists and verified downloads across bundles; allow spare space in `TMPDIR`.
+APT solves against signed Noble, updates and security indexes with an empty installed
+package list, including required base dependencies but not optional recommendations.
+A failed solve or checksum check leaves the previous `software/ubuntu/ID/` intact.
+Retry the command to refresh the indexes.
+
 ## LocalLLM drive (carry it, install from it, or boot a PC)
 Control panel > Setup > *LocalLLM drive*:
 - **Copy everything onto a drive**: copies LocalLLM, the library, documents, software and models onto a plugged-in
