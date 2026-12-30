@@ -50,11 +50,22 @@ class ComposeTests(unittest.TestCase):
         self.assertIn('OLLAMA_URL', missing.stderr)
         endpoint = 'http://provider:11434'
         external = render('external', f'OLLAMA_URL={endpoint}\n')
-        self.assertEqual(set(external), {'panel', 'kiwix', 'webui'})
+        self.assertEqual(set(external), {'panel', 'kiwix', 'webui', 'gateway'})
+        gateway = external.pop('gateway')
+        self.assertEqual(gateway['build']['target'], 'gateway')
+        self.assertEqual(gateway['environment'], {'OLLAMA_URL': endpoint})
+        for key in ('ports', 'volumes'):
+            self.assertNotIn(key, gateway)
+        self.assertNotIn(endpoint, json.dumps(external))
+        route = 'http://gateway:11434'
         self.assertEqual(external['panel']['environment']['OLLAMA_EXTERNAL'], '1')
-        self.assertEqual(external['panel']['environment']['OLLAMA_URL'], endpoint)
-        for key in ('OLLAMA_BASE_URL', 'OLLAMA_BASE_URLS'):
-            self.assertEqual(external['webui']['environment'][key], endpoint)
+        self.assertEqual(external['panel']['environment']['OLLAMA_URL'], route)
+        for key in ('OLLAMA_BASE_URL', 'OLLAMA_BASE_URLS', 'RAG_OLLAMA_BASE_URL'):
+            self.assertEqual(external['webui']['environment'][key], route)
+        stage = (ROOT / 'docker/Dockerfile').read_text().split('FROM base AS gateway')[1].split('FROM ')[0]
+        self.assertIn('USER 1000:1000', stage)
+        self.assertIn('COPY docker/gateway.py', stage)
+        self.assertIn('!docker/gateway.py', (ROOT / '.dockerignore').read_text().splitlines())
 
     def test_managed_ollama_context_length(self):
         override = 'CHAT_PORT=13000\nOLLAMA_CONTEXT_LENGTH=32768\n'

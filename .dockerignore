@@ -3,6 +3,7 @@
 !docker/kiwix.py
 !docker/entrypoint.py
 !docker/webui.py
+!docker/gateway.py
 !core/*.py
 !core/platform/*.py
 !panel/server.py

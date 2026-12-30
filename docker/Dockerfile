@@ -22,6 +22,12 @@ RUN chmod -R a+rX /app
 ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "panel"]
 CMD ["python3", "panel/server.py"]
 
+FROM base AS gateway
+COPY docker/gateway.py ./
+RUN chmod 0644 /app/gateway.py
+USER 1000:1000
+CMD ["python3", "-I", "/app/gateway.py"]
+
 FROM base AS webui
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip libgomp1 libgl1 libglib2.0-0t64 \
     && rm -rf /var/lib/apt/lists/* \
