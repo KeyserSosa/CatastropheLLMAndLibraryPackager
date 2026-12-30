@@ -15,7 +15,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core.platform import current as platform  # noqa: E402  (sandbox details differ per OS)
-from core import compose, ollama  # noqa: E402
+from core import compose, ollama, sidebar  # noqa: E402
 from core import paths as P  # noqa: E402
 WEBUI = compose.webui_url() if compose.enabled() else os.environ.get("WEBUI_URL", "http://127.0.0.1:3000")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
@@ -79,24 +79,11 @@ def install_sidebar_link():
     """Adds the "Offline Library" sidebar item. Open WebUI rewrites its static folder on every start,
     so this runs after each start; it's added to Open WebUI's own loader.js between markers."""
     static = os.environ.get("WEBUI_STATIC_DIR", P.WEBUI_STATIC)
-    loader = os.path.join(static, "loader.js")
     addon_path = os.path.join(HERE, "webui-sidebar-link.js")
     if not (os.path.isdir(static) and os.path.exists(addon_path)):
         print("  !! sidebar link not added (chat's static folder not found)")
         return
-    begin, end = "/* >>> LocalLLM sidebar link >>> */", "/* <<< LocalLLM sidebar link <<< */"
-    current = ""
-    if os.path.exists(loader):
-        with open(loader) as f:
-            current = f.read()
-    if begin in current:
-        current = current[: current.index(begin)] + current[current.index(end) + len(end):] if end in current else current[: current.index(begin)]
-    with open(addon_path) as f:
-        addon = f.read()
-    if compose.enabled():
-        addon = addon.replace("/* library origin */ null", json.dumps(compose.public_library_url() + "/"))
-    with open(loader, "w") as f:
-        f.write(current.rstrip() + "\n" + begin + "\n" + addon + "\n" + end + "\n")
+    sidebar.install(static, addon_path, P.LIBRARY_PORT if compose.enabled() else None)
     print("  ✓ Offline Library link added to the chat sidebar")
 
 DOC_EXTS = (".pdf", ".txt", ".md", ".docx", ".epub", ".html", ".htm")

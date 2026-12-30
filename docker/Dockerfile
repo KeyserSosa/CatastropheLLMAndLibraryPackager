@@ -34,7 +34,7 @@ RUN uv python install 3.11 \
     && uv cache clean
 COPY docker/entrypoint.py ./
 RUN chmod -R a+rX /app /opt/tools /opt/python
-COPY docker/webui.py ./
-RUN chmod 0644 /app/webui.py
+COPY docker/webui.py core/sidebar.py webui-sidebar-link.js ./
+RUN chmod 0644 /app/webui.py /app/sidebar.py /app/webui-sidebar-link.js
 ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "webui"]
 CMD ["/opt/tools/open-webui/bin/python", "-I", "/app/webui.py"]

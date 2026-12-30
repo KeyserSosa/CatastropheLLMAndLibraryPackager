@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,7 @@ class ComposeTests(unittest.TestCase):
                                    LOCALLLM_COMPOSE=1, LOCALLLM_STATE='/data/state',
                                    WEBUI_URL='http://webui:8080', KIWIX_URL='http://kiwix:8090').items():
                 self.assertEqual(env[key], str(value))
+            self.assertEqual(services['webui']['environment'].get('LIBRARY_PORT'), str(library))
             self.assertEqual(services['webui']['environment']['CORS_ALLOW_ORIGIN'],
                              f'http://localhost:{chat};http://127.0.0.1:{chat}')
 
@@ -178,6 +180,7 @@ class ComposeTests(unittest.TestCase):
         recipe = (ROOT / 'docker/Dockerfile').read_text()
         self.assertIn('FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd', recipe)
         self.assertNotIn('# syntax=', recipe)
+        self.assertNotIn('COPY --chmod', recipe)
         self.assertIn('kiwix-tools=3.7.0', recipe)
         self.assertRegex(recipe, r'uv==\d+\.\d+\.\d+')
         self.assertIn('uv python install 3.11', recipe)
@@ -196,8 +199,10 @@ class ComposeTests(unittest.TestCase):
             'ENTRYPOINT ["python3", "-I", "/app/entrypoint.py", "webui"]',
             'CMD ["/opt/tools/open-webui/bin/python", "-I", "/app/webui.py"]',
         ])
-        self.assertIn('RUN chmod -R a+rX /app /opt/tools /opt/python\n'
-                      'COPY docker/webui.py ./\nRUN chmod 0644 /app/webui.py', recipe)
+        late_layers = recipe.split('RUN chmod -R a+rX /app /opt/tools /opt/python')[-1]
+        inputs = [src for line in late_layers.splitlines() if line.startswith('COPY ')
+                  for src in line.split()[1:-1] if not src.startswith('--')]
+        self.assertIn('docker/webui.py', inputs)
         self.assertIn('!docker/webui.py', (ROOT / '.dockerignore').read_text().splitlines())
         env = render()['webui']['environment']
         self.assertEqual(env['WEBUI_AUTH'], 'False')
@@ -207,7 +212,8 @@ class ComposeTests(unittest.TestCase):
         # Check startup order without importing the server or creating signing material.
         tree = ast.parse((ROOT / 'docker/webui.py').read_text())
         statements = [ast.unparse(node) for node in tree.body]
-        self.assertEqual(statements, [
+        main = statements.index('from open_webui.main import app')
+        self.assertEqual(statements[:main + 1], [
             'import os', 'import secrets', 'import uvicorn',
             "os.environ['FROM_INIT_PY'] = 'true'",
             'from open_webui import env',
@@ -215,8 +221,39 @@ class ComposeTests(unittest.TestCase):
             'env.OAUTH_SESSION_TOKEN_ENCRYPTION_KEY = env.WEBUI_SECRET_KEY',
             'env.OAUTH_CLIENT_INFO_ENCRYPTION_KEY = env.WEBUI_SECRET_KEY',
             'from open_webui.main import app',
-            "uvicorn.run(app, host='0.0.0.0', port=8080, workers=1)",
         ])
+        self.assertEqual(statements[-1], "uvicorn.run(app, host='0.0.0.0', port=8080, workers=1)")
+
+        # Run only the steps between WebUI's static reset and serving requests.
+        startup = ast.unparse(tree.body[main + 1:-1])
+        with tempfile.TemporaryDirectory(dir=ROOT / 'tests') as directory:
+            folder = Path(directory)
+            for src in inputs:
+                shutil.copy(ROOT / src, folder)
+            script = folder / 'startup.py'
+            script.write_text('import os\n' + startup)
+            loader = folder / 'loader.js'
+
+            def restore(port):
+                return subprocess.run([sys.executable, '-I', '-B', str(script)],
+                                      env=dict(STATIC_DIR=directory, LIBRARY_PORT=port),
+                                      text=True, capture_output=True)
+
+            for base, port in [('', '8090'), ('frontend();', '18090'), (None, '18090')]:
+                if base is not None:
+                    loader.write_text(base)
+                result = restore(port)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                content = loader.read_text()
+                self.assertIn(f'http://localhost:{port}/', content)
+                self.assertEqual(content.count('/* >>> LocalLLM sidebar link >>> */'), 1)
+                if port == '18090':
+                    self.assertTrue(content.startswith('frontend();'))
+            for port in ('0', '65536', '8090/path'):
+                result = restore(port)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('LIBRARY_PORT', result.stderr)
+                self.assertEqual(loader.read_text(), content)
 
     def test_empty_library(self):
         serve_command = runpy.run_path(str(ROOT / 'docker/kiwix.py'))['serve_command']

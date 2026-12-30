@@ -13,4 +13,12 @@ env.OAUTH_SESSION_TOKEN_ENCRYPTION_KEY = env.WEBUI_SECRET_KEY
 env.OAUTH_CLIENT_INFO_ENCRYPTION_KEY = env.WEBUI_SECRET_KEY
 from open_webui.main import app
 
+# WebUI replaces the static loader during import. Restore the link before serving.
+from pathlib import Path
+import runpy
+
+app_dir = Path(__file__).parent
+install = runpy.run_path(str(app_dir / 'sidebar.py'))['install']
+install(os.environ['STATIC_DIR'], app_dir / 'webui-sidebar-link.js', os.environ['LIBRARY_PORT'])
+
 uvicorn.run(app, host='0.0.0.0', port=8080, workers=1)
