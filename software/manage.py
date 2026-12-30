@@ -15,6 +15,8 @@ import hashlib
 import json
 import lzma
 import os
+from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -58,7 +60,7 @@ MAC_TAGS = [f"macosx_{v}_0_arm64" for v in (15, 14, 13, 12, 11)] + ["macosx_10_9
 PI_TAGS = [f"manylinux_2_{v}_aarch64" for v in (39, 38, 36, 35, 34, 31, 28, 27, 26, 17)] + ["manylinux2014_aarch64", "linux_aarch64"]
 PC_TAGS = [f"manylinux_2_{v}_x86_64" for v in (39, 38, 36, 35, 34, 31, 28, 27, 26, 17, 12, 5)] + ["manylinux2014_x86_64", "manylinux2010_x86_64", "manylinux1_x86_64", "linux_x86_64"]
 # Every target, so the same library works on the Mac, a Linux PC (or the boot card) and a Raspberry Pi
-PY_TARGETS = [("Mac", ["3.12", "3.13"], MAC_TAGS), ("Linux PC", ["3.12", "3.13"], PC_TAGS),
+PY_TARGETS = [("Mac", ["3.12", "3.13"], MAC_TAGS), ("Linux PC", ["3.11", "3.12", "3.13"], PC_TAGS),
               ("Raspberry Pi", ["3.11", "3.13"], PI_TAGS)]
 
 
@@ -74,10 +76,11 @@ def run(cmd, env=None, cwd=None, quiet=False):
     except FileNotFoundError:
         say(f"  !! {cmd[0]} is not installed")
         return 127
-    for line in p.stdout:
-        if not quiet:
-            print("     " + line.rstrip(), flush=True)
-    return p.wait()
+    with p:
+        for line in p.stdout:
+            if not quiet:
+                print("     " + line.rstrip(), flush=True)
+    return p.returncode
 
 
 def out(cmd, env=None):
@@ -250,12 +253,27 @@ def install_brew(item):
 
 
 # ------------------------------------------------------------------ Python
+def relocate_python_links(root):
+    root = Path(root).resolve()
+    for link in root.glob("cpython-*"):
+        if not link.is_symlink() or not re.fullmatch(r"cpython-3\.\d+-.+", link.name):
+            continue
+        target = Path(os.readlink(link))
+        if target.is_absolute() and target.resolve().parent == root and target.is_dir():
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                replacement = Path(tmp) / "alias"
+                replacement.symlink_to(target.resolve().name)
+                replacement.replace(link)
+
+
 def fetch_uv_python(item, rec):
     if not have("uv"):
         return ["uv isn't installed (run setup first)"]
     env = dict(ENV, UV_PYTHON_INSTALL_DIR=PYTHONS)
     os.makedirs(PYTHONS, exist_ok=True)
     rc = run(["uv", "python", "install", *item["params"]["versions"]], env)
+    if rc == 0:
+        relocate_python_links(PYTHONS)
     rec["bytes"] = du(PYTHONS)
     return [] if rc == 0 else ["uv python install failed"]
 
@@ -268,6 +286,48 @@ def pip_download(args):
     return run(["uvx", "--quiet", "--from", "pip", "pip", "download", "--disable-pip-version-check", *args], ENV, quiet=True)
 
 
+def wheel_requirements(packages):
+    # Cross-downloads need bare names: pip evaluates markers on the downloader.
+    pi = 'sys_platform == "linux" and platform_machine in "aarch64 armv7l armv6l"'
+    return [f"{p}; {pi}" if p == "rpi-lgpio" else p for p in packages]
+
+
+def verify_native_wheels(python, requirements, dest):
+    # Do not let configured find-links, caches or seeded packages hide missing wheels.
+    env = {k: v for k, v in ENV.items() if not k.startswith("PIP_")}
+    env["PIP_CONFIG_FILE"] = os.devnull
+    with tempfile.TemporaryDirectory() as tmp:
+        if run([python, "-I", "-m", "venv", tmp], env):
+            return "could not create verification environment"
+        pip = [os.path.join(tmp, "bin", "python"), "-I", "-m", "pip", "--disable-pip-version-check"]
+        if run(pip + ["install", "--no-index", "--no-cache-dir", "--only-binary=:all:",
+                      "--ignore-installed", "--find-links", dest, *requirements], env):
+            return "offline wheel install failed"
+        if run(pip + ["check"], env):
+            return "offline pip check failed"
+
+
+def build_native_wheels(python, requirements, dest):
+    with tempfile.TemporaryDirectory() as tmp:
+        if run([python, "-I", "-m", "venv", tmp]):
+            return "could not create build environment"
+        env = dict(ENV, PATH=os.path.join(tmp, "bin") + os.pathsep + ENV["PATH"], VIRTUAL_ENV=tmp)
+        if run([os.path.join(tmp, "bin", "python"), "-I", "-m", "pip", "wheel",
+                "--disable-pip-version-check", "--prefer-binary", "--wheel-dir", dest, *requirements], env):
+            return "pip wheel failed"
+    return verify_native_wheels(python, requirements, dest)
+
+
+def fetch_native_wheels(version, packages):
+    """Build one Linux PC bundle. Return an error string or None."""
+    root = Path(PYTHONS).resolve()
+    python = root / f"cpython-{version}-linux-x86_64-gnu" / "bin" / f"python{version}"
+    if not python.is_file() or root not in python.resolve().parents:
+        return f"fetch python-runtimes first (missing standalone Python {version})"
+    os.makedirs(WHEELS, exist_ok=True)
+    return build_native_wheels(python, wheel_requirements(packages), WHEELS)
+
+
 def fetch_wheels(item, rec):
     if not have("uvx"):
         return ["uv isn't installed (run setup first)"]
@@ -277,11 +337,16 @@ def fetch_wheels(item, rec):
     pkgs = item["params"]["packages"]
     errs = []
     with open(os.path.join(SW, "python", f"{item['id']}.txt"), "w") as f:
-        f.write("\n".join(pkgs) + "\n")
+        f.write("\n".join(wheel_requirements(pkgs)) + "\n")
     for label, versions, tags in PY_TARGETS:
         plat = sum((["--platform", t] for t in tags), [])
         for v in versions:
             say(f"  · {label}, Python {v}")
+            if tags == PC_TAGS and IS_LINUX and platform.machine() == "x86_64":
+                error = fetch_native_wheels(v, pkgs)
+                if error:
+                    errs.append(f"{label}, Python {v}: {error}")
+                continue
             base = ["--dest", WHEELS, "--only-binary=:all:", "--python-version", v, "--implementation", "cp", *plat]
             if pip_download(base + pkgs) == 0:
                 continue
