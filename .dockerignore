@@ -1,0 +1,17 @@
+**
+!docker/Dockerfile
+!docker/kiwix.py
+!docker/entrypoint.py
+!docker/webui.py
+!docker/gateway.py
+!core/*.py
+!core/platform/*.py
+!panel/server.py
+!panel/index.html
+!panel/compose.html
+!localllm.py
+!configure-webui.py
+!kiwix_library_tool.py
+!library-catalog.json
+!offline-assistant-prompt.txt
+!webui-sidebar-link.js

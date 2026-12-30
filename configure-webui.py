@@ -15,14 +15,38 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core.platform import current as platform  # noqa: E402  (sandbox details differ per OS)
-from core import ollama  # noqa: E402
+from core import compose, ollama, sidebar  # noqa: E402
 from core import paths as P  # noqa: E402
-WEBUI = os.environ.get("WEBUI_URL", "http://127.0.0.1:3000")
+WEBUI = compose.webui_url() if compose.enabled() else os.environ.get("WEBUI_URL", "http://127.0.0.1:3000")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 TOOL_ID = "offline_library"
 MODEL_ID = "offline-assistant"
 # First of these that is installed in Ollama becomes the base model.
 BASE_MODELS = ["qwen4:35b-a3b", "qwen3.6:35b", "qwen3:30b", "qwen3-coder:30b", "qwen3.8:27b", "qwen3:14b", "qwen3:8b", "qwen3:4b"]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def open_request(request, timeout):
+    if compose.enabled():
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect).open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def http_error(error):
+    with error:
+        try:
+            return error.code, json.loads(error.read() or b"null")
+        except Exception:
+            return error.code, None
+
+
+def error_detail(response):
+    # The panel displays setup logs. Never echo WebUI response bodies there.
+    return "" if compose.enabled() else f": {response}"
 
 
 def req(method, path, body=None, token=None, base=WEBUI, timeout=30):
@@ -32,14 +56,11 @@ def req(method, path, body=None, token=None, base=WEBUI, timeout=30):
     if token:
         r.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(r, timeout=timeout) as resp:
+        with open_request(r, timeout) as resp:
             raw = resp.read()
             return resp.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read() or b"null")
-        except Exception:
-            return e.code, None
+        return http_error(e)
 
 
 def wait_for_webui(seconds):
@@ -58,19 +79,11 @@ def install_sidebar_link():
     """Adds the "Offline Library" sidebar item. Open WebUI rewrites its static folder on every start,
     so this runs after each start; it's added to Open WebUI's own loader.js between markers."""
     static = os.environ.get("WEBUI_STATIC_DIR", P.WEBUI_STATIC)
-    loader = os.path.join(static, "loader.js")
     addon_path = os.path.join(HERE, "webui-sidebar-link.js")
     if not (os.path.isdir(static) and os.path.exists(addon_path)):
         print("  !! sidebar link not added (chat's static folder not found)")
         return
-    begin, end = "/* >>> LocalLLM sidebar link >>> */", "/* <<< LocalLLM sidebar link <<< */"
-    current = open(loader).read() if os.path.exists(loader) else ""
-    if begin in current:
-        current = current[: current.index(begin)] + current[current.index(end) + len(end):] if end in current else current[: current.index(begin)]
-    with open(addon_path) as f:
-        addon = f.read()
-    with open(loader, "w") as f:
-        f.write(current.rstrip() + "\n" + begin + "\n" + addon + "\n" + end + "\n")
+    sidebar.install(static, addon_path, P.LIBRARY_PORT if compose.enabled() else None)
     print("  ✓ Offline Library link added to the chat sidebar")
 
 DOC_EXTS = (".pdf", ".txt", ".md", ".docx", ".epub", ".html", ".htm")
@@ -90,19 +103,16 @@ def upload_file(path, token, timeout=1800):
     r.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     r.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(r, timeout=timeout) as resp:
+        with open_request(r, timeout) as resp:
             return resp.status, json.loads(resp.read() or b"null")
     except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read() or b"null")
-        except Exception:
-            return e.code, None
+        return http_error(e)
 
 
 def sync_documents(token):
     """Loads every document under ./documents into the "Offline Documents" knowledge collection.
     Files are matched by name, so re-running only adds new ones. Returns the collection, or None."""
-    docs_dir = os.path.join(HERE, "documents")
+    docs_dir = P.DOCS
     files = []
     for root, _, names in os.walk(docs_dir):
         for n in sorted(names):
@@ -122,7 +132,7 @@ def sync_documents(token):
             "access_grants": [],
         }, token=token)
         if code != 200 or not kb:
-            print(f"  !! couldn't create the {KB_NAME} collection ({code}): {kb}")
+            print(f"  !! couldn't create the {KB_NAME} collection ({code}){error_detail(kb)}")
             return None
     kid = kb["id"]
 
@@ -156,14 +166,14 @@ def sync_documents(token):
         for attempt in range(3):  # the embedding model occasionally restarts mid-request; retry
             code, f = upload_file(path, token)
             if code != 200 or not f or not f.get("id"):
-                last = f"upload failed ({code}): {(f or {}).get('detail', f) if isinstance(f, dict) else f}"
+                last = f"upload failed ({code}){error_detail(f)}"
             else:
                 code, res = req("POST", f"/api/v1/knowledge/{kid}/file/add", {"file_id": f["id"]}, token=token, timeout=1800)
                 detail = (res or {}).get("detail", res) if isinstance(res, dict) else res
                 if code == 200 or "Duplicate content" in str(detail):  # duplicate = already searchable
                     done = True
                     break
-                last = f"couldn't add ({code}): {detail}"
+                last = f"couldn't add ({code}){error_detail(detail)}"
                 req("DELETE", f"/api/v1/files/{f['id']}", token=token)  # don't leave a stray copy behind
             time.sleep(10 * (attempt + 1))
         if done:
@@ -326,22 +336,81 @@ def external_connection_ok(token):
         return False
     allowed = [f"http://{host}:{P.OLLAMA_PORT}{suffix}"
                for host in ("127.0.0.1", "localhost") for suffix in ("", "/")]
+    if compose.enabled():
+        provider = compose.provider_url()
+        allowed = [provider, provider + "/"]
     # Don't trust per-connection overrides we can't verify.
     overrides = config.get("OLLAMA_API_CONFIGS")
-    return urls[0] in allowed and overrides in ({}, {"0": {}}, {"0": {"enable": True}})
+    if urls[0] not in allowed or overrides not in ({}, {"0": {}}, {"0": {"enable": True}}):
+        return False
+    if not compose.enabled():
+        return True
+
+    # WebUI persists the retrieval provider independently of chat connections.
+    code, embedding = req("GET", "/api/v1/retrieval/embedding", token=token)
+    if code != 200 or not isinstance(embedding, dict):
+        return False
+    connection = embedding.get("ollama_config")
+    return (embedding.get("RAG_EMBEDDING_ENGINE") == "ollama"
+            and embedding.get("RAG_EMBEDDING_MODEL") in ("nomic-embed-text", "nomic-embed-text:latest")
+            and isinstance(connection, dict) and connection.get("url") in allowed)
 
 
-def main():
+def library_tool_source():
+    with open(os.path.join(HERE, "kiwix_library_tool.py")) as f:
+        content = f.read()
+    if compose.enabled():
+        origins = (compose.library_url(), compose.public_library_url())
+        content = content.replace("http://localhost:8090", origins[1])
+        content = content.replace("DEPLOYMENT = None", f"DEPLOYMENT = {origins!r}")
+    return content
+
+
+def assistant_ready(name):
+    """Check persisted routing, selected base, active tool and default, not a past job result."""
     try:
-        main_model = ollama.external_model()
-        if main_model:
-            ollama.check_external(main_model)
-    except ollama.ExternalError as e:
+        static = os.environ.get("WEBUI_STATIC_DIR", P.WEBUI_STATIC)
+        with open(os.path.join(static, "loader.js")) as f:
+            if compose.public_library_url() + "/" not in f.read():
+                return False
+        code, auth = req("POST", "/api/v1/auths/signin", {"email": "", "password": ""}, timeout=5)
+        if code != 200 or not auth.get("token") or not external_connection_ok(auth["token"]):
+            return False
+
+        def get(path):
+            status, data = req("GET", path, token=auth["token"], timeout=5)
+            return data if status == 200 else {}
+
+        model = get(f"/api/v1/models/model?id={MODEL_ID}")
+        return (model.get("is_active") is True and model.get("base_model_id") == ollama.canonical(name)
+                and TOOL_ID in model["meta"]["toolIds"]
+                and get(f"/api/v1/tools/id/{TOOL_ID}").get("content") == library_tool_source()
+                and get("/api/v1/configs/models").get("DEFAULT_MODELS") == MODEL_ID)
+    except Exception:
+        return False
+
+
+def main(candidate=None, pull=False):
+    try:
+        if compose.enabled():
+            main_model = compose.validate_model(candidate) if candidate is not None else compose.selected_model()
+            if not main_model:
+                print("  !! Select a chat model in the panel first.")
+                return 1
+            if not pull:
+                compose.check_models(main_model)
+            P.ensure_dirs()
+        else:
+            main_model = ollama.external_model()
+            if main_model:
+                ollama.check_external(main_model)
+    except (ollama.ExternalError, ValueError) as e:
         print(f"  !! {e}")
         return 1
-    wait = int(sys.argv[1]) if len(sys.argv) > 1 else 240
+    wait = 60 if candidate else (int(sys.argv[1]) if len(sys.argv) > 1 else 240)
     if not wait_for_webui(wait):
-        print("  !! Open WebUI didn't come up; run `bash start.sh` again later.")
+        print("  !! Open WebUI unavailable; retry later." if compose.enabled() else
+              "  !! Open WebUI didn't come up; run `bash start.sh` again later.")
         return 1
 
     if not main_model:
@@ -358,11 +427,18 @@ def main():
         if not external_connection_ok(token):
             print("  !! Cannot verify external Ollama in Open WebUI. Check Admin Settings > Connections.")
             return 1
+        if pull:
+            try:
+                compose.pull_missing(main_model)
+            except (ollama.ExternalError, ValueError) as e:
+                print(f"  !! {e}")
+                return 1
+            # Recheck routing and obtain a fresh session after a long transfer.
+            return main(candidate)
         install_sidebar_link()
 
     # 1. Library tool
-    with open(os.path.join(HERE, "kiwix_library_tool.py")) as f:
-        content = f.read()
+    content = library_tool_source()
     tool = {
         "id": TOOL_ID,
         "name": "Offline Library (Kiwix)",
@@ -376,10 +452,13 @@ def main():
             print("  ✓ library tool up to date")
         else:
             code, res = req("POST", f"/api/v1/tools/id/{TOOL_ID}/update", tool, token=token)
+            if compose.enabled() and code != 200:
+                print(f"  !! tool update failed ({code})")
+                return 1
             print("  ✓ library tool updated" if code == 200 else f"  !! tool update failed ({code}): {res}")
     else:
         code, res = req("POST", "/api/v1/tools/create", tool, token=token)
-        print("  ✓ library tool installed" if code == 200 else f"  !! tool install failed ({code}): {res}")
+        print("  ✓ library tool installed" if code == 200 else f"  !! tool install failed ({code}){error_detail(res)}")
         if code != 200:
             return 1
 
@@ -401,9 +480,13 @@ def main():
     if not base:
         print("  !! no suitable base model in Ollama yet; run setup.sh, then start.sh again.")
         return 1
-    knowledge = sync_documents(token)
+    knowledge = None if compose.enabled() else sync_documents(token)
     with open(os.path.join(HERE, "offline-assistant-prompt.txt")) as f:
         system = f.read().strip().replace("{LOCALLLM_DIR}", HERE)
+    if compose.enabled():
+        system = system.partition("\nOffline software library:")[0].strip()
+        system = system.replace("this Mac", "this computer").replace("localhost:8090", f"localhost:{P.LIBRARY_PORT}")
+        system = "\n\n".join(p for p in system.split("\n\n") if not p.startswith("You also have an attached"))
     model = {
         "id": MODEL_ID,
         "base_model_id": base,
@@ -421,17 +504,18 @@ def main():
     code, existing = req("GET", f"/api/v1/models/model?id={MODEL_ID}", token=token)
     if code == 200 and existing:
         code, res = req("POST", "/api/v1/models/model/update", model, token=token)
-        print(f"  ✓ Offline Assistant updated (base {base})" if code == 200 else f"  !! model update failed ({code}): {res}")
+        print(f"  ✓ Offline Assistant updated (base {base})" if code == 200 else f"  !! model update failed ({code}){error_detail(res)}")
     else:
         code, res = req("POST", "/api/v1/models/create", model, token=token)
-        print(f"  ✓ Offline Assistant created (base {base})" if code == 200 else f"  !! model create failed ({code}): {res}")
+        print(f"  ✓ Offline Assistant created (base {base})" if code == 200 else f"  !! model create failed ({code}){error_detail(res)}")
 
     if main_model and code != 200:
         return 1
 
     # AI terminal (Open Terminal) inside the sandbox
     try:
-        ensure_terminal(token)
+        if not compose.enabled():
+            ensure_terminal(token)
     except Exception as e:  # never leave start.sh half-done; report and carry on
         print(f"  !! AI terminal setup error: {e}")
 
@@ -452,8 +536,28 @@ def main():
             cfg["DEFAULT_MODELS"] = MODEL_ID
             c2, _ = req("POST", "/api/v1/configs/models", cfg, token=token)
             print("  ✓ Offline Assistant is now the default model" if c2 == 200 else f"  !! couldn't set default model ({c2})")
+            if compose.enabled() and c2 != 200:
+                return 1
+    elif compose.enabled():
+        print(f"  !! couldn't verify the default model ({code})")
+        return 1
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        if compose.enabled() and len(sys.argv) == 3 and sys.argv[1] in ("--select", "--pull"):
+            name = compose.validate_model(sys.argv[2])
+            if main(name, sys.argv[1] == "--pull") or not assistant_ready(name):
+                print("Assistant setup not verified; retry configuration.")
+                sys.exit(1)
+            compose.check_models(name)
+            compose.select_model(name)
+            print("Offline Assistant ready")
+            sys.exit(0)
+        sys.exit(main())
+    except Exception:
+        if not compose.enabled():
+            raise
+        print("  !! Could not configure Open WebUI. Check service availability and deployment settings.")
+        sys.exit(1)

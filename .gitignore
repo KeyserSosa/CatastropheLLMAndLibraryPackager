@@ -1,5 +1,7 @@
 # Personal data and per-computer state: never commit these
 .webui_secret_key
+/.env
+/data/
 webui-data/
 webui-static/
 workspace/

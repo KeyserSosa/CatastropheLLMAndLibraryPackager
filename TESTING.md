@@ -1,5 +1,138 @@
 # Checking it all works
 
+## Docker Compose acceptance
+
+These are **operator-run tests**, not part of unittest discovery. Use a disposable
+local project, unused loopback ports and fresh DATA_ROOT. Follow [README](README.md)
+for startup. Keep the same checkout, project name, .env and provider flags
+through each run. Test overrides too (e.g. CHAT_PORT=13000). Don't point tests
+at a shared provider or original archives.
+
+### Online controls
+
+1. Start managed CPU. In Chromium check the panel reports no selection, missing
+   embeddings and empty library, not ready. No automatic provisioning. Stop
+   managed Ollama temporarily: expect unavailable, not installed/ready; start
+   it again. Check a stale host action (same-origin panel request to
+   `POST /api/run` with start action and panel token via the page's own client)
+   returns 403 and adds no job. Don't copy tokens into commands or evidence.
+2. Explicitly provision a small tool-capable chat model and one searchable ZIM.
+   Check job progress, retry behavior, and library count after restarting Kiwix.
+   Repeat configuration; expect one Offline Assistant. Verify actual generation
+   and CPU placement with `docker compose exec ollama ollama ps` during a reply.
+   Test embeddings separately: from the panel container POST a short non-private
+   input and model `nomic-embed-text` to `http://ollama:11434/api/embed` and
+   require a nonempty numeric vector, not just an installed tag.
+3. Run this **read-only** check from the repo root (host Python 3 and Docker CLI):
+
+   ```bash
+   python3 -B tests/compose/acceptance.py --books 1
+   ```
+
+   It uses Compose config and running container metadata, checks Docker port
+   bindings, panel readiness and public links, WebUI health and Kiwix's live
+   feed. It makes loopback GETs only, never follows redirects or provisions
+   anything. Wrong count (try 2 here), missing service, or an unready assistant
+   must fail. No inference, browser or network denial is inferred from success.
+4. Repeat with NVIDIA and **copies** of staged models and ZIMs, fresh WebUI
+   and panel state. Configure installed models, no downloads. For a 70-file
+   set use `--books 70`; compare every catalog identifier to the source manifest,
+   not just counts. Check GPU placement during inference and verify original
+   archive checksums afterward.
+5. Separately test the external overlay with a disposable reachable provider.
+   Record provider identity and model inventory before and after. Missing tags
+   must block setup and pulls must be unavailable. With both tags preinstalled,
+   configure, run the check with `--external` and the correct count, and verify
+   generation reaches that provider. No managed Ollama container, provider
+   lifecycle change or inventory change. Check unrelated providers separately.
+
+### External provider isolation
+
+For a disposable provider on a separate Docker bridge, attach **only** the
+gateway to that existing network. Give the provider the network alias
+`provider`, use `OLLAMA_URL=http://provider:11434`, and do not publish its
+ports. Save this additional override outside the checkout:
+
+```yaml
+services:
+  gateway:
+    networks: [default, upstream]
+networks:
+  upstream:
+    external: true
+    name: your-existing-provider-network
+```
+
+Append `-f /path/to/override.yaml` after `-f compose.external.yaml` for all
+Compose lifecycle commands. Confirm the provider name resolves from the
+gateway but not WebUI or the panel. Check streamed chat and embeddings.
+On this disposable provider only, attempt model management through WebUI
+and the gateway. Expect denial and no corresponding upstream request.
+Verify the provider remains running after stopping the application.
+
+### Chromium and offline recreation
+
+Before and after recreation, open chat and library via the panel. Confirm the
+sidebar uses the chosen library port. Search Kiwix directly, open a known
+article and note a fact. In a new Offline Assistant chat ask for that fact
+using the collection by name. Require visible search **and article read**,
+then click the citation: localhost, configured port, correct article and
+HTTP 200 in DevTools, no container DNS. Compare the answer to the passage;
+a working link doesn't prove accuracy. Save a chat and change a persistent
+preference before teardown. Afterward renew the session if needed, verify
+history, preference and selected model, check that the sidebar returned automatically,
+and ask a **different** question with browser caching disabled.
+
+Managed example (for GPU insert `-f compose.gpu.yaml` after `-f compose.yaml`
+on every Compose command). Wait for jobs to finish. Removing the project
+network is necessary to change its isolation; keep bind data and images:
+
+```bash
+docker compose -f compose.yaml down
+docker compose -f compose.yaml -f tests/compose/offline.yaml up -d --pull never --no-build
+docker compose -f compose.yaml -f tests/compose/offline.yaml ps
+```
+
+The overlay makes the default network internal. Verify actual denial too:
+use an operator-controlled numeric off-host IP and TCP port known reachable
+from the same containers before isolation. Repeat a short connection test
+afterward from each service network namespace (e.g. Python
+`socket.create_connection((ip, port), timeout=3)` where available).
+Require failure while service DNS and internal calls still work. A failed
+DNS lookup or unreachable control isn't proof. Check host listeners separately
+for wildcard or unexpected publication. This test doesn't isolate the host
+browser, block host-local services or constitute an air gap.
+
+**If published ports disappear:** some Docker engines suppress even loopback
+publication with `internal: true`. On Linux with host access to the bridge IPs,
+optionally use temporary unprivileged systemd socket proxies for this test.
+First verify the configured ports are unused. Get each current IP, e.g.:
+
+```bash
+docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+  "$(docker compose -f compose.yaml -f tests/compose/offline.yaml ps -q panel)"
+```
+
+Repeat for webui and kiwix. In separate foreground terminals substitute
+the configured browser PORT, corresponding container IP and INTERNAL_PORT:
+
+```text
+systemd-socket-activate -l 127.0.0.1:PORT /usr/lib/systemd/systemd-socket-proxyd IP:INTERNAL_PORT
+```
+
+Use panel PANEL_PORT → 8899, webui CHAT_PORT → 8080, kiwix LIBRARY_PORT → 8090.
+Never proxy Ollama. Keep browser URLs unchanged. Record proxy use separately
+from native Docker publication. Stop proxies with Ctrl-C before teardown or
+recreation (IPs may change); verify listeners are gone.
+
+Once reachable, run `python3 -B tests/compose/acceptance.py --offline --books 1`
+(or the actual count) and repeat Chromium checks. Offline mode additionally
+requires one internal network per container and permits missing Docker
+bindings, **not** missing HTTP endpoints. To return online, bring the isolated
+project down with the same file list and start without the offline overlay.
+
+## Native checks (not Compose)
+
 ## 1. Start it (Wi-Fi ON the first time after any update)
     cd ~/Projects/LocalLLM && bash stop.sh && bash start.sh
 Look for:

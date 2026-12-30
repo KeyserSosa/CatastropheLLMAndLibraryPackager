@@ -16,6 +16,8 @@ from urllib.parse import quote, unquote
 import requests
 from pydantic import BaseModel, Field
 
+# Set by the installer for deployments with separate service and browser origins.
+DEPLOYMENT = None
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
@@ -41,11 +43,41 @@ class Tools:
         self.citation = False  # we emit our own citations
         self._books = None
 
+    def _origins(self):
+        base = self.valves.KIWIX_URL.rstrip("/")
+        return DEPLOYMENT or (base, base)
+
+    def _article_path(self, link, *, public=False):
+        service, browser = self._origins()
+        if not isinstance(link, str) or re.search(r"[\x00-\x20\x7f?#\\]|%(?![0-9a-fA-F]{2})", link):
+            raise ValueError("Invalid library link")
+        if link.startswith(browser + "/"):
+            link = link[len(browser):]
+        elif public:
+            raise ValueError("Invalid library origin")
+        elif link.startswith(service + "/"):
+            link = link[len(service):]
+        if not re.fullmatch(r"/content/[^/]+/.+", link):
+            raise ValueError("Invalid content path")
+        for segment in link.split("/")[2:]:
+            decoded = unquote(segment, errors="strict")
+            if decoded in ("", ".", "..") or re.search(r"[/\\\x00-\x1f\x7f]|%[0-9a-fA-F]{2}", decoded):
+                raise ValueError("Invalid content path")
+        return link
+
     # ---------- helpers ----------
     def _get(self, path: str, **params):
-        r = requests.get(self.valves.KIWIX_URL.rstrip("/") + path, params=params, timeout=self.valves.TIMEOUT)
-        r.raise_for_status()
-        return r
+        service, _ = self._origins()
+        for _ in range(5):
+            r = requests.get(service + path, params=params, timeout=self.valves.TIMEOUT, allow_redirects=False)
+            if not 300 <= r.status_code < 400:
+                r.raise_for_status()
+                return r
+            target = r.headers.get("Location", "")
+            if not path.startswith("/content/") or not target.startswith(("/content/", service + "/content/")):
+                raise ValueError("Unexpected library redirect")
+            path = self._article_path(target)
+        raise ValueError("Too many library redirects")
 
     def _catalog(self):
         if self._books is None:
@@ -157,6 +189,8 @@ class Tools:
         try:
             books = await asyncio.to_thread(self._pick_books, collection)
         except Exception as e:
+            if DEPLOYMENT:
+                return "The offline library is not reachable. Check the library status in the panel."
             return f"The offline library is not reachable at {self.valves.KIWIX_URL} ({e}). Ask the user to run start.sh."
 
         names = ", ".join(b["title"] for b in books[:4]) + ("…" if len(books) > 4 else "")
@@ -170,10 +204,16 @@ class Tools:
                 found += await asyncio.to_thread(self._fulltext, b["id"], query, n + 2)
             except Exception:
                 continue
+            articles = []
             for r in found:
+                try:
+                    r["path"] = self._article_path(r["path"])
+                except ValueError:
+                    continue
                 r["book"] = b["title"]
-            if found:
-                per_book.append(found)
+                articles.append(r)
+            if articles:
+                per_book.append(articles)
         # take the best hits from each collection in turn, so one collection doesn't crowd out the rest
         results, seen = [], set()
         for rank in range(max((len(x) for x in per_book), default=0)):
@@ -188,7 +228,7 @@ class Tools:
             await self._status(__event_emitter__, "No matches in the offline library", True)
             return f"No results for “{query}” in {names}. Try different keywords or another collection."
 
-        base = self.valves.KIWIX_URL.rstrip("/")
+        _, base = self._origins()
         parts = []
         for r in results[:n]:
             url = base + r["path"]
@@ -222,11 +262,11 @@ class Tools:
         Read the full text of one article from the offline library, given its URL (from search_library results).
         :param url: The article URL, e.g. http://localhost:8090/content/wikipedia_en_all_maxi_2026-08/Hoboken,_New_Jersey
         """
-        path = url.replace(self.valves.KIWIX_URL.rstrip("/"), "")
         await self._status(__event_emitter__, "Reading article from offline library")
         try:
+            path = self._article_path(url, public=True)
             text = await asyncio.to_thread(self._read, path)
         except Exception as e:
-            return f"Could not read {url}: {e}"
+            return "Could not read library article" if DEPLOYMENT else f"Could not read {url}: {e}"
         await self._status(__event_emitter__, "Done", True)
         return text[: self.valves.MAX_CHARS_PER_ARTICLE * 3]

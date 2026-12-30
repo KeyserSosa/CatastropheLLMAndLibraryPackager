@@ -1,0 +1,19 @@
+services:
+  ollama: !reset null
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: gateway
+      pull: false
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:?Set OLLAMA_URL to a container-reachable provider}
+  panel:
+    environment:
+      OLLAMA_EXTERNAL: "1"
+      OLLAMA_URL: http://gateway:11434
+  webui:
+    environment:
+      OLLAMA_BASE_URL: http://gateway:11434
+      OLLAMA_BASE_URLS: http://gateway:11434
+      RAG_OLLAMA_BASE_URL: http://gateway:11434

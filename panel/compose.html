@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LocalLLM · Docker Compose</title>
+<style>
+body {font: 16px/1.5 system-ui,sans-serif; margin:auto; max-width:52rem; padding:1rem; color:#163331; background:#f1f4ef}
+h1,h2,p {margin:.5rem 0} h2 {font-size:1.2rem}
+section {background:white; border:1px solid #cedbd7; border-radius:1rem; padding:1rem; margin:1rem 0}
+a {color:#00645b; font-weight:600; margin-right:1rem}
+button,input,select {font:inherit; padding:.4rem; border:1px solid #68847f; border-radius:.4rem; max-width:100%; box-sizing:border-box}
+button {background:#075c54; color:white; cursor:pointer; margin:.3rem .3rem .3rem 0; padding:.45rem .8rem}
+button:disabled {opacity:.5; cursor:wait}
+#collections,pre {overflow:auto; max-height:16rem; white-space:pre-wrap; overflow-wrap:anywhere}
+#collections label {display:block; padding:.4rem; border-bottom:1px solid #eee}
+#collections label:hover {background:#f1f4ef}
+#job {white-space:pre-wrap; overflow-wrap:anywhere}
+#message {color:#952b12; font-weight:600}
+#progress:not(:empty) {background:#163331; color:white; padding:.75rem; border-radius:.4rem}
+</style>
+</head>
+<body>
+<h1>LocalLLM</h1>
+<p>Docker Compose starts and stops the services. Use this panel to prepare them for offline use.</p>
+<nav><a id="chatLink" target="_blank" rel="noopener">Open chat ↗</a><a id="libraryLink" target="_blank" rel="noopener">Browse library ↗</a></nav>
+<section>
+<h2>Offline Assistant</h2>
+<p id="status">Checking Ollama and Open WebUI…</p>
+<p id="help"></p>
+<label for="installed">Installed models</label>
+<select id="installed"><option value="">Choose a model…</option></select>
+<p id="custom" hidden><label for="model">Chat model tag</label> <input id="model" placeholder="e.g. qwen3:4b" autocomplete="off"></p>
+<button id="pull" hidden disabled>Download missing models &amp; configure</button>
+<button id="configure" disabled>Configure with installed models</button>
+<p>After restarting Open WebUI, configure again to restore the sidebar link.</p>
+</section>
+<p id="message" role="alert"></p>
+<div id="job" role="status"></div>
+<pre id="progress"></pre>
+<section>
+<h2>Offline library</h2>
+<p id="libraryStatus">Checking Kiwix…</p>
+<p>Download selected adds missing collections only. Any installed version is skipped. Unchecking keeps existing files.</p>
+<div id="collections">Loading collections…</div>
+<button id="save" disabled>Save choices</button>
+<button id="download" disabled>Download selected</button>
+<p>To upgrade manually, move the existing versions of that collection to a backup outside the library, then download it again. Restore the backup if the upgrade fails.</p>
+<p>After adding or updating collections, run <code>docker compose restart kiwix</code> from the project directory. Retry interrupted downloads to resume.</p>
+</section>
+<script>
+const el = id => document.getElementById(id);
+let external, busy = false, catalogLoaded = false, lastJob, lastModels, initial = true;
+async function api(path, body) {
+  const response = await fetch('/api/' + path, body === undefined ? {} : {
+    method:'POST', headers:{'Content-Type':'application/json', 'X-Token':'__TOKEN__'}, body:JSON.stringify(body)
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || 'Request failed');
+  return data;
+}
+function controls() {
+  for (const id of ['pull','configure']) el(id).disabled = busy || external === undefined;
+  for (const id of ['save','download']) el(id).disabled = busy || !catalogLoaded;
+}
+async function statusLoop() {
+  try {
+    const s = await api('status');
+    external = s.external;
+    el('chatLink').href = s.chat_url;
+    el('libraryLink').href = s.library_url;
+    el('status').textContent = [s.provider ? 'Ollama online' : 'Ollama unavailable',
+      s.selected ? `${s.selected}: ${s.chat ? 'installed' : 'missing'}` : 'No saved chat model',
+      `nomic-embed-text: ${s.embedding ? 'installed' : 'not verified'}`,
+      s.assistant ? 'Assistant ready' : 'Assistant not ready'].join(' · ');
+    el('help').textContent = external
+      ? 'External Ollama is read-only. Install the chat model and nomic-embed-text on that provider first.'
+      : 'Choose an installed model or enter a tag. Download fetches only the missing chat model and nomic-embed-text, then configures Open WebUI.';
+    el('custom').hidden = el('pull').hidden = external;
+    if (JSON.stringify(s.models) !== lastModels) {
+      const choice = el('installed').value || s.selected;
+      el('installed').replaceChildren(new Option('Choose a model…', ''));
+      for (const name of s.models) el('installed').add(new Option(name, name));
+      el('installed').value = s.models.find(name => name === choice || name === choice + ':latest') || '';
+      lastModels = JSON.stringify(s.models);
+    }
+    if (initial && !el('model').value) el('model').value = s.selected || '';
+    initial = false;
+    el('libraryStatus').textContent = !s.files ? 'Empty library. Select collections below, or use chat without a library.'
+      : s.library ? `Kiwix ready · ${s.served} collections` : `${s.files} files · ${s.served} served. Kiwix unavailable or catalog out of date.`;
+    if (s.partial_bytes) el('libraryStatus').textContent += ' Partial downloads: ' + (s.partial_bytes / 1e6).toFixed(1) + ' MB.';
+    controls();
+  } catch (error) {
+    el('status').textContent = el('libraryStatus').textContent = 'Cannot verify status: ' + error.message;
+  } finally { setTimeout(statusLoop, 5000); }
+}
+async function catalog() {
+  const {items} = await api('library');
+  const list = el('collections');
+  const choices = catalogLoaded ? new Set(ids()) : null;
+  list.replaceChildren();
+  for (const item of items) {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.value = item.id; box.checked = choices ? choices.has(item.id) : item.selected;
+    label.append(box, ` ${item.title} · ~${item.approx_gb} GB${item.installed ? ' · on disk' : ''}${item.partial ? ' · partial' : ''}`);
+    list.append(label);
+  }
+  catalogLoaded = true;
+  controls();
+}
+async function submit(path, body) {
+  el('message').textContent = '';
+  busy = true; controls();
+  try {
+    const result = await api(path, body);
+    if (!result.job) el('message').textContent = 'Choices saved.';
+    else el('job').textContent = 'Starting…';
+    busy = Boolean(result.job);
+  } catch (error) { busy = false; el('message').textContent = error.message; }
+  controls();
+}
+async function jobsLoop() {
+  try {
+    const [job] = await api('jobs');
+    if (job) {
+      const detail = await api('jobs/' + job.id);
+      busy = ['running','stopping'].includes(detail.status);
+      let summary = `${detail.title}: ${detail.status}`;
+      if (detail.status === 'failed') {
+        summary += ' — check details and retry.';
+        if (job.key === 'library') {
+          summary += ' Use Download selected to retry missing collections.\n' +
+            detail.lines.filter(line => line.startsWith('!!')).join('\n');
+        }
+      }
+      el('job').textContent = summary;
+      el('progress').textContent = detail.lines.join('\n');
+      if (job.key === 'library' && !busy && lastJob !== job.id) await catalog();
+      if (!busy) lastJob = job.id;
+      controls();
+    }
+  } catch (error) { el('message').textContent = error.message; }
+  finally { setTimeout(jobsLoop, 1000); }
+}
+const ids = () => Array.from(document.querySelectorAll('#collections :checked'), box => box.value);
+el('installed').onchange = () => { el('model').value = el('installed').value; };
+el('model').oninput = () => { el('installed').value = ''; };
+el('configure').onclick = () => submit('models/select', {name: external ? el('installed').value : el('model').value.trim()});
+el('pull').onclick = () => submit('models/pull', {name:el('model').value.trim()});
+el('save').onclick = () => submit('library/selection', {selected:ids()});
+el('download').onclick = () => submit('library/download', {ids:ids()});
+catalog().catch(error => { el('collections').textContent = error.message; });
+statusLoop(); jobsLoop();
+</script>
+</body>
+</html>

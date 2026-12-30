@@ -26,6 +26,21 @@ CLI = os.path.join(ROOT, "localllm.py")
 CHAT_PORT, LIBRARY_PORT, OLLAMA_PORT, PANEL_PORT = 3000, 8090, 11434, 8899
 
 
+if os.environ.get("LOCALLLM_COMPOSE") == "1":
+    def _port(key, default):
+        value = int(os.environ.get(key, default))
+        if not 1 <= value <= 65535:
+            raise ValueError(f"Invalid {key}")
+        return value
+
+    CHAT_PORT = _port("CHAT_PORT", CHAT_PORT)
+    PANEL_PORT = _port("PANEL_PORT", PANEL_PORT)
+    LIBRARY_PORT = _port("LIBRARY_PORT", LIBRARY_PORT)
+    LIB, DOCS, SOFTWARE = "/data/library", "/data/documents", "/data/software"
+    LIBRARY_SELECTION = os.path.join(STATE, "library-selection.txt")
+    WEBUI_STATIC = "/data/static"
+
+
 def ensure_dirs(*dirs):
     for d in dirs or (LOGS,):
         os.makedirs(d, exist_ok=True)
