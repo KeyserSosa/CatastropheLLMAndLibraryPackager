@@ -1,0 +1,4 @@
+# Test only: recreate the managed project network after provisioning.
+networks:
+  default:
+    internal: true

@@ -5,6 +5,114 @@ farming, chemistry, preparedness PDFs, an offline software library) that keeps w
 Runs on a **Mac (Apple Silicon)** or an **Ubuntu PC** (NVIDIA recommended), and can be packed onto a **USB SSD**
 that boots a PC straight into it or carries everything to install elsewhere.
 
+## Docker Compose: chat and ZIM library only
+
+An alternative to native setup below, verified only on **x86_64 Linux**.
+Use Docker Engine and a current Compose v2 plugin (including `!reset` for external mode).
+No host Python or native install scripts are needed to run it. This is a
+**single-user, no-auth** application: anyone with access to these ports can use
+it. Use a trusted machine, keep ports on loopback and don't expose them to the LAN.
+No terminal, desktop helpers, coding setup or software installation in this mode.
+
+### First start (online)
+
+From the checkout, choose your settings **before** starting:
+
+```bash
+# Optional: copy only if you don't already have a .env
+cp -n .env.example .env
+# Edit .env for storage, numeric IDs and free ports, then:
+docker compose up -d
+docker compose ps
+```
+
+The first run builds images and pulls managed Ollama. The default is CPU;
+**no inference until provisioned**. It doesn't fetch the model set or library.
+Allow time for WebUI startup and check free disk and memory before downloading.
+
+| Browser endpoint | Default in .env |
+|---|---|
+| [Control panel](http://127.0.0.1:8899) | `PANEL_PORT=8899` |
+| [Chat](http://localhost:3000) | `CHAT_PORT=3000` |
+| [Library](http://localhost:8090) | `LIBRARY_PORT=8090` |
+
+Choose distinct unused ports (e.g. `CHAT_PORT=13000` if 3000 is busy);
+don't stop another application. Substitute those ports throughout. Use the exact
+local URLs, not a machine name or different proxy port: panel Host and Origin,
+chat origin, links, sidebar and citations depend on them. Recreate with
+`docker compose up -d`, reload the panel and reconfigure after port changes.
+Old chat links may retain old ports. Ollama has no published port.
+
+1. In the panel enter a chat tag (e.g. `qwen3:4b`) and choose **Download missing
+   models & configure**. This includes `nomic-embed-text`. If both are installed,
+   select the chat model and **Configure with installed models** instead.
+   Watch progress and wait for **Assistant ready**. Use a tool-capable model
+   with enough memory for library queries. Managed context defaults to 16384
+   tokens; lowering `OLLAMA_CONTEXT_LENGTH` saves memory but may truncate sources.
+2. Check the selection and sizes before **Download selected**. Start small.
+   Retry interrupted transfers in the panel. Unchecking doesn't delete files.
+   After changes run `docker compose restart kiwix` and wait for **Kiwix ready**
+   with the expected count. An empty library is valid but cannot answer searches.
+3. Open chat and choose **Offline Assistant**. After a WebUI restart refresh
+   or renew the login/session (the signing key is ephemeral). The library
+   sidebar link is restored at startup. Persistent third-party
+   secrets, OAuth and tool valve credentials are unsupported. Don't put secrets
+   in settings, .env, URLs or commands.
+
+### Choose one provider
+
+Use the same file list for **all** Compose commands, including restart and down.
+
+- CPU: plain `docker compose up -d`.
+- NVIDIA: `docker compose -f compose.yaml -f compose.gpu.yaml up -d`.
+  Requires working drivers and NVIDIA Container Toolkit. If device allocation
+  fails, fix the runtime or explicitly return to CPU. Check placement during
+  generation with `docker compose -f compose.yaml -f compose.gpu.yaml exec ollama ollama ps`.
+- External: set `OLLAMA_URL` in .env to a trusted HTTP(S) origin reachable
+  from the **gateway** container, e.g. `http://provider:11434` if that name
+  resolves there. Container localhost isn't your host. Preinstall both tags
+  on the provider. Prompts and retrieved passages go to that provider.
+  Run `docker compose -f compose.yaml -f compose.external.yaml up -d`.
+  This replaces managed Ollama with an unpublished gateway. Both the panel
+  and WebUI use `http://gateway:11434`. It permits model discovery, inference
+  and embeddings, not model management. It doesn't prevent an administrator
+  from configuring a different connection. Restrict provider access to the
+  gateway at the network boundary too (see [testing](TESTING.md#external-provider-isolation)).
+  Don't publish an unauthenticated provider to the LAN.
+
+  Use a separate project and data root when switching providers. A persisted
+  WebUI connection that bypasses the gateway blocks configuration. Check saved
+  chat and embedding URLs rather than deleting state. Changing only the upstream
+  URL keeps the same gateway address: verify the provider and models before use.
+
+### Storage and recovery
+
+`DATA_ROOT` defaults to `./data`. Keep it private and outside version control.
+Use positive `APP_UID` and `APP_GID` (defaults 1000; see `id -u`, `id -g`).
+On standard Docker, fresh empty root-owned writable mounts are initialized
+for those IDs; parent directories may stay root-owned. For imports, precreate
+as described in [.env.example](.env.example). Check actual file and directory
+permissions; don't recursively change ownership of existing archives.
+
+- `library/`: writable by panel, read-only to Kiwix. Import copies of complete
+  regular `.zim` files directly here, not links. `documents/` and `software/`
+  are read-only panel mounts, not automatic imports.
+- `models/`: managed Ollama model store (blobs and manifests); may be root-owned.
+- `webui/`, `state/panel/`, `state/webui-static/`: writable chat history,
+  configuration, selections and shared assets. Back up the whole root while stopped.
+
+Use `docker compose ps -a` to diagnose startup and inspect service logs locally
+for mount or readiness errors. Use `docker compose stop` to pause or
+`docker compose down` to remove containers and the project network, not the
+bind-mounted data. With the same project name, cached images and prepared data,
+start offline with `docker compose up -d --pull never --no-build`. These flags
+don't block egress. A checkout and data alone aren't enough on a new machine:
+stage all runtime images including locally built tags and the exact Ollama
+digest, verify references on the destination, and transfer data separately.
+See [Compose acceptance](TESTING.md#docker-compose-acceptance) for isolation tests.
+
+## Native installation (not Compose)
+
 | Piece | What | Where |
 |---|---|---|
 | Ollama | Runs the AI models on your GPU | http://localhost:11434 |
