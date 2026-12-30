@@ -1,0 +1,10 @@
+services:
+  ollama: !reset null
+  panel:
+    environment:
+      OLLAMA_EXTERNAL: "1"
+      OLLAMA_URL: ${OLLAMA_URL:?Set OLLAMA_URL to a container-reachable provider}
+  webui:
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_URL:?Set OLLAMA_URL}
+      OLLAMA_BASE_URLS: ${OLLAMA_URL:?Set OLLAMA_URL}

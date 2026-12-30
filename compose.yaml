@@ -1,0 +1,76 @@
+x-build: &build
+  context: .
+  dockerfile: docker/Dockerfile
+  pull: false
+
+services:
+  panel:
+    build:
+      <<: *build
+      target: panel
+    ports:
+      - "127.0.0.1:${PANEL_PORT:-8899}:8899"
+    environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
+      LOCALLLM_COMPOSE: "1"
+      LOCALLLM_STATE: /data/state
+      CHAT_PORT: ${CHAT_PORT:-3000}
+      PANEL_PORT: ${PANEL_PORT:-8899}
+      LIBRARY_PORT: ${LIBRARY_PORT:-8090}
+      OLLAMA_URL: http://ollama:11434
+      WEBUI_URL: http://webui:8080
+      KIWIX_URL: http://kiwix:8090
+      WEBUI_STATIC_DIR: /data/static
+    volumes:
+      - ${DATA_ROOT:-./data}/state/panel:/data/state
+      - ${DATA_ROOT:-./data}/state/webui-static:/data/static
+      - ${DATA_ROOT:-./data}/library:/data/library
+      - ${DATA_ROOT:-./data}/documents:/data/documents:ro
+      - ${DATA_ROOT:-./data}/software:/data/software:ro
+
+  webui:
+    build:
+      <<: *build
+      target: webui
+    working_dir: /data/webui
+    ports:
+      - "127.0.0.1:${CHAT_PORT:-3000}:8080"
+    environment:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
+      DATA_DIR: /data/webui
+      STATIC_DIR: /data/static
+      WEBUI_AUTH: "False"
+      OFFLINE_MODE: "True"
+      HF_HUB_OFFLINE: "1"
+      ENABLE_VERSION_UPDATE_CHECK: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URLS: http://ollama:11434
+      RAG_EMBEDDING_ENGINE: ollama
+      RAG_EMBEDDING_MODEL: nomic-embed-text
+      RAG_EMBEDDING_MODEL_AUTO_UPDATE: "False"
+      CORS_ALLOW_ORIGIN: http://localhost:${CHAT_PORT:-3000};http://127.0.0.1:${CHAT_PORT:-3000}
+    volumes:
+      - ${DATA_ROOT:-./data}/webui:/data/webui
+      - ${DATA_ROOT:-./data}/state/webui-static:/data/static
+
+  kiwix:
+    build:
+      <<: *build
+      target: kiwix
+    init: true
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    ports:
+      - "127.0.0.1:${LIBRARY_PORT:-8090}:8090"
+    volumes:
+      - ${DATA_ROOT:-./data}/library:/data/library:ro
+
+  ollama:
+    image: ollama/ollama@sha256:32931b46719f673c05fdbaa81ccb26da18ea4a1c57590a754874ab28ba269eb2
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ${DATA_ROOT:-./data}/models:/root/.ollama/models
