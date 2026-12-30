@@ -331,7 +331,7 @@
    "id": "postgres",
    "category": "Databases & services",
    "title": "PostgreSQL + PostGIS + pgvector",
-   "desc": "PostgreSQL 17 with the PostGIS (maps) and pgvector (AI search) extensions.",
+   "desc": "PostgreSQL (16 on Ubuntu 24.04, 18 on Ubuntu 26.04, 17 on Mac) with the PostGIS (maps) and pgvector (AI search) extensions.",
    "kind": "brew",
    "approx_gb": 0.9,
    "params": {
@@ -347,7 +347,10 @@
      "postgresql",
      "postgresql-16-postgis-3",
      "postgresql-16-pgvector"
-    ]
+    ],
+    "apt_by_release": {
+     "26.04": ["postgresql", "postgresql-18-postgis-3", "postgresql-18-pgvector"]
+    }
    }
   },
   {
@@ -429,8 +432,8 @@
   {
    "id": "pico",
    "category": "Raspberry Pi",
-   "title": "Pico SDK, picotool & firmware",
-   "desc": "Pico SDK (with submodules), picotool, and MicroPython firmware for Pico / Pico W / Pico 2 / Pico 2 W.",
+   "title": "Pico SDK & firmware",
+   "desc": "Pico SDK (with submodules), picotool (Homebrew only; unavailable in Ubuntu APT), and MicroPython firmware for Pico / Pico W / Pico 2 / Pico 2 W.",
    "kind": "pico",
    "approx_gb": 0.6,
    "params": {
@@ -490,7 +493,7 @@
    "id": "arduino-cli",
    "category": "Arduino & microcontrollers",
    "title": "arduino-cli + flashing tools",
-   "desc": "arduino-cli, avrdude, picotool, OpenOCD, dfu-util, stlink.",
+   "desc": "arduino-cli, avrdude, picotool (Homebrew only), OpenOCD, dfu-util, stlink.",
    "kind": "brew",
    "approx_gb": 0.2,
    "params": {
@@ -509,9 +512,9 @@
      "avrdude",
      "dfu-util",
      "stlink-tools",
-     "openocd",
-     "picotool"
+     "openocd"
     ],
+    "unavailable": ["picotool"],
     "github": [
      {
       "repo": "arduino/arduino-cli",
@@ -691,8 +694,8 @@
   {
    "id": "cad-apps",
    "category": "CAD & 3D printing",
-   "title": "FreeCAD, OpenSCAD, LibreCAD",
-   "desc": "Parametric 3D CAD (FreeCAD), code-based CAD (OpenSCAD) and 2D drafting (LibreCAD).",
+   "title": "OpenSCAD, LibreCAD & CAD tools",
+   "desc": "Parametric 3D CAD (FreeCAD, Mac only), code-based CAD (OpenSCAD) and 2D drafting (LibreCAD).",
    "kind": "brew",
    "approx_gb": 2.0,
    "params": {
@@ -704,8 +707,8 @@
    },
    "default": true,
    "linux": {
+    "unavailable": ["FreeCAD"],
     "apt": [
-     "freecad",
      "openscad",
      "librecad"
     ]

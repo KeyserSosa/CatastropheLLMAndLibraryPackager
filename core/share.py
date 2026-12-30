@@ -10,7 +10,7 @@ from .util import human, say
 
 EXCLUDE_DIRS = {"library", "webui-data", "webui-static", "logs", "documents", "workspace", "bin", "__pycache__",
                 "LocalLLM.app", ".git", "backup-before-core-refactor"}
-EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino", "vscode"}
+EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino", "vscode", "ubuntu", "apps"}
 EXCLUDE_FILES = [".webui_secret_key", "library-selection.*", ".DS_Store", "*.zip", "settings.json",
                  ".panel-items.txt", "allowed-folders.txt", "*.pyc", "models.json", "external-ollama.json"]
 

@@ -6,6 +6,9 @@
   manage.py install ID           install on this computer from the offline copy (works without internet)
   manage.py status               JSON status for the control panel
 
+Ubuntu APT fetch/status/remove: LOCALLLM_UBUNTU_TARGET=24.04 (default) or 26.04.
+Install uses the destination Ubuntu release; an explicit target must match.
+
 Everything lives in LocalLLM/software/. `source software/offline-env.sh` makes brew, pip, uv, npm and
 arduino-cli use these offline copies. Standard library only.
 """
@@ -1009,15 +1012,49 @@ def install_slicer_plugins(item):
 
 
 # ------------------------------------------------------------------ Linux PCs (Ubuntu): apt repo + app downloads
-UBUNTU_SUITE, UBUNTU_ARCH = "noble", "amd64"   # Ubuntu 24.04 LTS on a normal (x86-64) PC
+UBUNTU_SUITES = {"24.04": "noble", "26.04": "resolute"}
+UBUNTU_ARCH = "amd64"
+TARGET_ENV = "LOCALLLM_UBUNTU_TARGET"
 UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
 _ubuntu_archive = None
+
+
+def ubuntu_release(release=None):
+    if release is None:
+        release = os.environ.get(TARGET_ENV, "24.04")
+    if release not in UBUNTU_SUITES:
+        raise ValueError(f"unsupported Ubuntu target; set {TARGET_ENV} to 24.04 or 26.04")
+    return release
+
+
+def destination_release(info, arch, requested):
+    fields = {}
+    for line in info.splitlines():
+        key, _, value = line.partition("=")
+        fields[key] = value.strip().strip("\"'")
+    if fields.get("ID") != "ubuntu" or arch != UBUNTU_ARCH:
+        raise ValueError("unsupported destination: requires Ubuntu amd64")
+    release = ubuntu_release(fields.get("VERSION_ID", ""))
+    if requested is not None and requested != release:
+        raise ValueError(f"{TARGET_ENV} must match destination Ubuntu {release}")
+    return release
+
+
+def ubuntu_repo(item, release):
+    return Path(UBUNTU) / f"{release}-{UBUNTU_ARCH}" / item["id"]
+
+
+def validate_repo(repo, release):
+    marker = Path(repo) / "target"
+    if not marker.is_file() or marker.read_bytes() != f"{release}-{UBUNTU_ARCH}\n".encode():
+        raise ValueError(f"missing or mismatched Ubuntu repository: {repo}; fetch again")
 
 
 class UbuntuArchive:
     """One private APT snapshot and content cache per fetch process."""
 
-    def __init__(self, local_source=None):
+    def __init__(self, local_source=None, release=None):
+        self.release = ubuntu_release(release)
         self.temp = tempfile.TemporaryDirectory(prefix="ubuntu-apt-")
         self.root = Path(self.temp.name).resolve()
         self.local = Path(local_source).resolve() if local_source is not None else None
@@ -1049,7 +1086,7 @@ APT::Update::Error-Mode "any";
         else:
             sources = "".join(
                 f"deb [arch={UBUNTU_ARCH} signed-by={UBUNTU_KEYRING}] https://{host}.ubuntu.com/ubuntu "
-                f"{UBUNTU_SUITE}{suffix} main universe\n"
+                f"{UBUNTU_SUITES[self.release]}{suffix} main universe\n"
                 for host, suffix in (("archive", ""), ("archive", "-updates"), ("security", "-security")))
         (self.root / "etc/sources.list").write_text(sources)
 
@@ -1139,75 +1176,107 @@ APT::Update::Error-Mode "any";
                 (stage / "Packages").write_bytes(index)
                 (stage / "Packages.gz").write_bytes(gzip.compress(index))
                 (stage / "HOW-TO-USE.txt").write_text(howto)
-                if not repo.exists():
-                    stage.rename(repo)
-                else:
-                    # Staging cleanup must never own the only usable archive.
-                    backup = Path(tempfile.mkdtemp(dir=repo.parent, prefix=f".{repo.name}-backup-"))
-                    previous = backup / "previous"
-                    try:
-                        repo.rename(previous)
-                        stage.rename(repo)
-                    except BaseException as failure:
-                        try:
-                            if previous.exists():
-                                previous.rename(repo)
-                            backup.rmdir()
-                        except OSError as rollback:
-                            say(f"Ubuntu APT rollback failed; check {backup}: {rollback}")
-                            raise failure from rollback
-                        raise
-                    shutil.rmtree(backup)
+                (stage / "target").write_text(f"{self.release}-{UBUNTU_ARCH}\n")
+                publish_directory(stage, repo)
             return []
         except (ValueError, OSError, subprocess.CalledProcessError) as exc:
             return [f"Ubuntu APT ({', '.join(wanted)}): {exc}"]
+
+
+def publish_directory(stage, repo):
+    if not repo.exists():
+        stage.rename(repo)
+    else:
+        # Staging cleanup must never own the only usable bundle.
+        backup = Path(tempfile.mkdtemp(dir=repo.parent, prefix=f".{repo.name}-backup-"))
+        previous = backup / "previous"
+        try:
+            repo.rename(previous)
+            stage.rename(repo)
+        except BaseException as failure:
+            try:
+                if previous.exists():
+                    previous.rename(repo)
+                backup.rmdir()
+            except OSError as rollback:
+                say(f"Directory rollback failed; check {backup}: {rollback}")
+                raise failure from rollback
+            raise
+        shutil.rmtree(backup)
 
 
 def _linux(item):
     return item.get("linux")
 
 
+def ubuntu_spec(item, release):
+    spec = _linux(item)
+    return dict(spec, apt=spec.get("apt_by_release", {}).get(release, spec["apt"]))
+
+
+def ubuntu_label(spec, release):
+    unavailable = "".join(f"; {name} unavailable" for name in spec.get("unavailable", []))
+    return f"Ubuntu {release} {UBUNTU_ARCH}{unavailable}"
+
+
 def fetch_linux(item, rec):
     spec, errs = _linux(item), []
     if spec.get("apt"):
-        repo = os.path.join(UBUNTU, item["id"])
+        release = ubuntu_release()
+        spec = ubuntu_spec(item, release)
+        repo = ubuntu_repo(item, release)
         global _ubuntu_archive
-        if _ubuntu_archive is None:
-            _ubuntu_archive = UbuntuArchive()
+        if _ubuntu_archive is None or _ubuntu_archive.release != release:
+            _ubuntu_archive = UbuntuArchive(release=release)
             atexit.register(_ubuntu_archive.close)
-        howto = (f"Install with the control panel (Software > {item['title']} > Install), or:\n"
+        howto = (f"{ubuntu_label(spec, release)}. Set {TARGET_ENV}={release} for the panel.\n"
+                 f"Install with the control panel (Software > {item['title']} > Install), or:\n"
                  f"  python3 software/manage.py install {item['id']}\n")
         errs += _ubuntu_archive.build(spec["apt"], repo, howto)
-    appdir = os.path.join(APPS, item["id"])
-    keep = set()
+    appdir = Path(APPS) / item["id"]
+    if not errs and (spec.get("github") or spec.get("files")):
+        appdir.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=appdir.parent) as tmp:
+            stage = Path(tmp) / "apps"
+            stage.mkdir()
+            errs = fetch_linux_apps(spec, appdir, stage)
+            if not errs:
+                publish_directory(stage, appdir)
+    rec["bytes"] = du(appdir) + (du(repo) if spec.get("apt") else 0)
+    return errs
+
+
+def fetch_linux_apps(spec, appdir, stage):
+    errs = []
     for g in spec.get("github", []):
         a = github_asset(g["repo"], g["match"])
         if not a:
             errs.append(f"{g['repo']}: no matching download in the latest release")
             continue
         dest = os.path.join(appdir, a["name"])
-        keep.add(a["name"])
         if os.path.exists(dest) and os.path.getsize(dest) == a.get("size", -1):
+            shutil.copy2(dest, stage)
             say(f"  ✓ already have {a['name']}")
             continue
         say(f"  · {a['name']}")
-        if not fetch_url(a["browser_download_url"], dest):
+        if not fetch_url(a["browser_download_url"], os.path.join(stage, a["name"])):
             errs.append(f"download failed: {a['name']}")
     for name, url in spec.get("files", {}).items():
         say(f"  · {name}")
-        keep.add(name)
-        if not fetch_url(url, os.path.join(appdir, name), resume=False):
+        if not fetch_url(url, os.path.join(stage, name), resume=False):
             errs.append(f"download failed: {name}")
-    if os.path.isdir(appdir):
-        for old in os.listdir(appdir):
-            if old not in keep and not old.endswith(".part"):
-                os.remove(os.path.join(appdir, old))
-    rec["bytes"] = du(os.path.join(UBUNTU, item["id"])) + du(appdir)
     return errs
 
 
 def remove_linux(item, rec):
-    shutil.rmtree(os.path.join(UBUNTU, item["id"]), ignore_errors=True)
+    if _linux(item).get("apt"):
+        release = ubuntu_release()
+        shutil.rmtree(ubuntu_repo(item, release), ignore_errors=True)
+        # A partial fetch can have apps and a manifest entry but no APT repo.
+        manifest = load_manifest()
+        for other in UBUNTU_SUITES:
+            if other != release and (ubuntu_repo(item, other).exists() or rec_key(item, other) in manifest):
+                return
     shutil.rmtree(os.path.join(APPS, item["id"]), ignore_errors=True)
 
 
@@ -1223,10 +1292,29 @@ def install_apt_repo(repo, packages):
     return rc
 
 
+def validated_install_repo(item):
+    requested = os.environ.get(TARGET_ENV)
+    if requested is not None:
+        ubuntu_release(requested)
+    release = destination_release(Path("/etc/os-release").read_text(),
+                                  subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip(),
+                                  requested)
+    repo = ubuntu_repo(item, release)
+    validate_repo(repo, release)
+    return release, repo
+
+
 def install_linux(item):
     spec, rc = _linux(item), 0
     if spec.get("apt"):
-        rc |= install_apt_repo(os.path.join(UBUNTU, item["id"]), spec["apt"])
+        try:
+            release, repo = validated_install_repo(item)
+            spec = ubuntu_spec(item, release)
+            say(ubuntu_label(spec, release))
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            say(f"!! Cannot install Ubuntu packages: {exc}")
+            return 1
+        rc |= install_apt_repo(repo, spec["apt"])
     appdir = os.path.join(APPS, item["id"])
     apps_home = os.path.join(HOME, "Applications")
     for f in sorted(os.listdir(appdir)) if os.path.isdir(appdir) else []:
@@ -1281,9 +1369,14 @@ def handlers(item):
     return f, r, i, None
 
 
-def rec_key(item):
+def rec_key(item, release=None):
     """Manifest key: Linux downloads of Mac-style bundles are tracked separately (a copied folder may have both)."""
-    return item["id"] + "@linux" if item["kind"] in MAC_ONLY and IS_LINUX else item["id"]
+    if item["kind"] not in MAC_ONLY or not IS_LINUX:
+        return item["id"]
+    key = item["id"] + "@linux"
+    if _linux(item) and _linux(item).get("apt"):
+        key += f"-{ubuntu_release(release)}-{UBUNTU_ARCH}"
+    return key
 
 
 USAGE = {
@@ -1313,6 +1406,10 @@ def status():
         usage = USAGE.get(it["kind"], "")
         if not IS_MAC and it["kind"] in MAC_ONLY and not why:
             usage = "Install button installs it from the offline copy (apt packages and apps)."
+        if IS_LINUX and _linux(it) and _linux(it).get("apt"):
+            release = ubuntu_release()
+            spec = ubuntu_spec(it, release)
+            it = dict(it, linux=spec, desc=f"{ubuntu_label(spec, release)}. {it['desc']}")
         items.append(dict(it, fetched_at=rec.get("fetched_at"), ok=rec.get("ok"), bytes=rec.get("bytes", 0),
                           errors=rec.get("errors", []), installable=inst is not None,
                           available=why is None, unavailable_reason=why, usage=usage))
@@ -1326,20 +1423,41 @@ def main():
         return 2
     cmd, ids = sys.argv[1], sys.argv[2:]
     if cmd == "status":
-        print(json.dumps(status()))
+        try:
+            print(json.dumps(status()))
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 1
         return 0
     if cmd in ("fetch", "remove") and ids == ["all"]:
         ids = [i["id"] for i in load_catalog()["items"]]
+    items = [item_by_id(i) for i in ids]
+    # Validate the whole selection before changing downloads or running any installer.
+    if cmd == "install":
+        try:
+            for item in items:
+                if IS_LINUX and (_linux(item) or {}).get("apt"):
+                    validated_install_repo(item)
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            say(f"!! Cannot install Ubuntu packages: {exc}")
+            return 1
+    else:
+        try:
+            keys = {item["id"]: rec_key(item) for item in items}
+        except ValueError as exc:
+            say(f"!! {exc}")
+            return 1
     failed = 0
-    for i in ids:
-        item = item_by_id(i)
+    for item in items:
         fetch, remove, install, why = handlers(item)
-        key = rec_key(item)
         if why:
             say(f"== {item['title']}: {why}; skipped")
             continue
-        man = load_manifest()
-        rec = man.get(key, {})
+        if cmd != "install":
+            key = keys[item["id"]]
+            if IS_LINUX and _linux(item) and _linux(item).get("apt"):
+                say(ubuntu_label(_linux(item), ubuntu_release()))
+            rec = load_manifest().get(key, {})
         if cmd == "fetch":
             if not online():
                 say("!! No internet connection: downloads need to be done online.")

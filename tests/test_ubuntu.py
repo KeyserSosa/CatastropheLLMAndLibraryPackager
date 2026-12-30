@@ -65,13 +65,25 @@ class UbuntuArchive(unittest.TestCase):
             record = {}
             self.assertEqual([], manage.fetch_linux(item, record))
             self.assertGreater(record["bytes"], 0)
-            deb = self.repo / "pool/example_2_amd64.deb"
+            deb = self.root / f"{self.archive.release}-amd64/bundle/pool/example_2_amd64.deb"
             original = deb.read_bytes()
             cached = self.archive.root / hashlib.sha256(original).hexdigest()
             cached.write_bytes(b"x" * len(original))
             errors = manage.fetch_linux(item, record)
             self.assertIn("checksum mismatch", errors[0])
             self.assertEqual(deb.read_bytes(), original)
+
+    def test_repo_marker(self):
+        self.assertEqual([], self.archive.build(["example"], self.repo, "help"))
+        manage.validate_repo(self.repo, self.archive.release)
+        marker = self.repo / "target"
+        for invalid in ("22.04-amd64", self.archive.release + "-arm64"):
+            marker.write_text(invalid)
+            with self.assertRaises(ValueError):
+                manage.validate_repo(self.repo, self.archive.release)
+        marker.unlink()
+        with self.assertRaises(ValueError):
+            manage.validate_repo(self.repo, self.archive.release)
 
     def test_published_index_can_solve_offline(self):
         self.assertEqual([], self.archive.build(["example"], self.repo, "help"))
