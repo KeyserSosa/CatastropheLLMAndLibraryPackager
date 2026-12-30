@@ -213,5 +213,4 @@ class ComposeTests(unittest.TestCase):
             self.assertIsNone(serve_command(folder))
             book = folder / 'example book.zim'
             book.touch()
-            self.assertEqual(serve_command(folder), ['kiwix-serve', '--address', '0.0.0.0',
-                                                     '--port', '8090', str(book)])
+            self.assertEqual(serve_command(folder), ['kiwix-serve', '--port', '8090', str(book)])

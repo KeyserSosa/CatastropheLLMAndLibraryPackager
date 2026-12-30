@@ -8,7 +8,7 @@ def serve_command(folder):
     books = sorted(str(p) for p in folder.glob('*.zim') if not p.is_symlink() and p.is_file())
     if not books:
         return None
-    return ['kiwix-serve', '--address', '0.0.0.0', '--port', '8090', *books]
+    return ['kiwix-serve', '--port', '8090', *books]
 
 
 def check_user(uid, gid):
