@@ -23,7 +23,7 @@ class UbuntuArchive(unittest.TestCase):
         self.source.mkdir()
         self.repo = self.root / "bundle"
         self.package("gcc-14-base", "Priority: required")
-        self.package("libc6", "Essential: yes\nPre-Depends: gcc-14-base (= 2)")
+        self.package("libc6", "Pre-Depends: gcc-14-base (= 2)")
         self.package("example", "Depends: libc6 (= 2)")
         self.package("broken", "Depends: libc6 (= 3)")
         self.archive = manage.UbuntuArchive(local_source=self.source)
@@ -43,6 +43,43 @@ class UbuntuArchive(unittest.TestCase):
                         f"MD5sum: {hashlib.md5(deb.read_bytes(), usedforsecurity=False).hexdigest()}\n"
                         f"SHA256: {hashlib.sha256(deb.read_bytes()).hexdigest()}\n\n")
 
+    def test_essential_reverse_dependency_can_upgrade_offline(self):
+        self.package("base-tool", "Essential: yes\nPre-Depends: libc6 (= 2)")
+        self.assertEqual([], self.archive.build(["example"], self.repo, "help"))
+        offline = manage.UbuntuArchive(local_source=self.repo)
+        self.addCleanup(offline.close)
+        (offline.root / "state/status").write_text(
+            "Package: libc6\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\n"
+            "Package: base-tool\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n"
+            "Essential: yes\nPre-Depends: libc6 (= 1)\n\n")
+        offline.apt("update")
+        plan = offline.apt("-s", "--no-remove", "install", "example")
+        self.assertIn("Inst base-tool [1] (2 ", plan)
+
+    def test_offline_update_skips_translations(self):
+        self.assertEqual([], self.archive.build(["example"], self.repo, "help"))
+        offline = manage.UbuntuArchive(local_source=self.repo)
+        self.addCleanup(offline.close)
+        config = offline.root / "apt.conf"
+        config.write_text(config.read_text().replace('Languages "none"', 'Languages "en"'))
+
+        results = {}
+
+        def simulate(command):
+            self.assertEqual(command[0], "apt-get")
+            if "update" in command:
+                results["update"] = offline.apt(*command[1:])
+            else:
+                results["request"] = command[command.index("install") + 1:]
+                results["plan"] = offline.apt("-s", *command[1:])
+            return 0
+
+        with patch.object(manage, "sudo", simulate):
+            self.assertEqual(0, manage.install_apt_repo(self.repo, ["example"]))
+        self.assertNotIn("Translation-en", results["update"])
+        self.assertEqual([arg for arg in results["request"] if not arg.startswith("-")], ["example"])
+        self.assertIn("Inst example", results["plan"])
+
     def test_exact_base_closure_and_reuse(self):
         self.assertEqual([], self.archive.build(["example"], self.repo, "help"))
         index = (self.repo / "Packages").read_bytes()
@@ -53,7 +90,8 @@ class UbuntuArchive(unittest.TestCase):
             digest = hashlib.sha256((self.repo / filename).read_bytes()).hexdigest()
             self.assertIn(f"Filename: {filename}\n".encode(), index)
             self.assertIn(f"SHA256: {digest}\n".encode(), index)
-        self.source.rename(self.root / "unavailable")
+        # APT can symlink a file repository's index. Withdraw the artifact, not the index.
+        (self.source / "gcc-14-base_2_amd64.deb").rename(self.root / "unavailable")
         other = self.root / "other"
         self.assertEqual([], self.archive.build(["gcc-14-base"], other, "help"))
         self.assertEqual([p.name for p in (other / "pool").iterdir()], ["gcc-14-base_2_amd64.deb"])

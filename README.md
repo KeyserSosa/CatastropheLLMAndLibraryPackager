@@ -161,7 +161,9 @@ This needs `apt-get`, the Ubuntu archive keyring, CA certificates, `curl` and `d
 Set `https_proxy` (or `http_proxy` as fallback) if required. A single invocation shares
 temporary lists and verified downloads across bundles; allow spare space in `TMPDIR`.
 APT solves against the selected release's signed base, updates and security indexes with an empty installed
-package list, including required base dependencies but not optional recommendations.
+package list. Each bundle includes Essential packages and their dependencies so APT can upgrade
+installed base tools that require exact library versions. Only the requested packages are named
+at install time. The bundle omits optional recommendations and translation indexes.
 A failed solve or checksum check leaves the previous `software/ubuntu/RELEASE-amd64/ID/`
 intact. Retry the command to refresh the indexes. Removing a release leaves
 other releases' repositories and shared apps they use in place.

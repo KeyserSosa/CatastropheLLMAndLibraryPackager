@@ -1142,8 +1142,10 @@ APT::Update::Error-Mode "any";
             if not self.updated:
                 self.apt("update")
                 self.updated = True
+            # Installed Essential packages can pin shared dependencies to older versions.
+            # Include matching upgrades in the archive, not in the install request.
             plan = self.apt("-qq", "--print-uris", "--download-only", "--no-install-recommends",
-                            "-o", "Acquire::ForceHash=SHA256", "install", *wanted)
+                            "-o", "Acquire::ForceHash=SHA256", "install", *wanted, "?essential")
             repo.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=repo.parent) as tmp:
                 stage = Path(tmp) / "repo"
@@ -1287,7 +1289,9 @@ def install_apt_repo(repo, packages):
     lst.close()
     opts = ["-o", f"Dir::Etc::SourceList={lst.name}", "-o", "Dir::Etc::SourceParts=-", "-o", "APT::Get::List-Cleanup=0",
             "-o", "APT::Sandbox::User=root"]   # apt's download user can't read inside a home folder
-    rc = sudo(["apt-get", *opts, "update", "-q"]) or sudo(["apt-get", *opts, "install", "-y", "-q", *packages])
+    rc = sudo(["apt-get", *opts, "-o", "Acquire::Languages=none", "update", "-q"])
+    if not rc:
+        rc = sudo(["apt-get", *opts, "install", "-y", "-q", *packages])
     os.remove(lst.name)
     return rc
 
