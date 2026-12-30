@@ -117,6 +117,24 @@ board cores + popular libraries, KiCad, VS Code + extensions). Stored in `softwa
 - **Share with my network** (off by default) serves `software/` read-only so Pis can `apt install`/`pip install` from this Mac.
 - The AI terminal and coding agent can read (not change) `software/`.
 
+### Ubuntu x86_64 Python bundles
+
+Fetch `python-runtimes` first, then a bundle such as `py-hardware`. On Ubuntu
+x86_64 the downloader uses each standalone CPython (3.11, 3.12, 3.13) to
+resolve dependencies and build wheels online, preferring binaries. Use a
+disposable builder with a storage quota and the same Ubuntu release as the
+destination. Source builds execute package code; a venv is not a sandbox.
+Have `build-essential` and `pkg-config` available; some releases also need
+development headers, Rust or other package-specific tools.
+
+Each bundle must install from wheels alone and pass `pip check` in a fresh
+venv per version. To repeat offline in an activated matching venv, run
+`python -m pip install --no-index --only-binary=:all: --find-links software/python/wheels -r software/python/py-hardware.txt`.
+This checks dependency metadata, not hardware, shared libraries, or compatibility
+between bundles. Native wheels may not work on older systems. The generated
+requirements limit `rpi-lgpio` to ARM Linux. Mac and Pi cross-downloads
+remain best effort and may need source builds; they are not install-tested.
+
 ## Offline coding
 - One-time, online: `bash setup-coding.sh` (installs OpenCode, primes it, installs + sandboxes the chat's AI terminal, runs the sandbox self-test).
 - Coding agent: `bash code.sh` (works in `workspace/`) or `bash code.sh ~/Projects/my-app`.
