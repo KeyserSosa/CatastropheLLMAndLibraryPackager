@@ -1,4 +1,4 @@
-"""Deployment settings and read-only provider checks for the Compose panel."""
+"""Deployment settings, provider inventory and explicit managed provisioning."""
 import http.client
 import json
 import os
@@ -70,10 +70,14 @@ def select_model(name):
     os.replace(f.name, Path(paths.STATE) / "chat-model")
 
 
-def _inventory():
-    origin = urlsplit(provider_url())
+def _connection(url, timeout):
+    origin = urlsplit(url)
     connection = http.client.HTTPSConnection if origin.scheme == "https" else http.client.HTTPConnection
-    conn = connection(origin.hostname, origin.port, timeout=5)
+    return connection(origin.hostname, origin.port, timeout=timeout)
+
+
+def _inventory():
+    conn = _connection(provider_url(), 5)
     try:
         conn.request("GET", "/api/tags")
         with conn.getresponse() as response:
@@ -97,3 +101,53 @@ def provider_tags():
 
 def check_models(name):
     ollama.validate_tags(validate_model(name), _inventory())
+
+
+def pull_missing(name):
+    if not enabled() or external():
+        raise ValueError("Managed Ollama required")
+    for tag in (validate_model(name), "nomic-embed-text"):
+        if ollama.has_tag(tag, provider_tags()):
+            print(f"Already installed: {tag}")
+            continue
+        print(f"Downloading {tag}")
+        conn = _connection(provider_url(), 300)
+        try:
+            conn.request("POST", "/api/pull", json.dumps({"model": tag, "stream": True}),
+                         {"Content-Type": "application/json"})
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise ollama.ExternalError(f"Pull failed: HTTP {response.status}")
+                for line in response:
+                    event = json.loads(line)
+                    if not isinstance(event, dict) or "error" in event:
+                        raise ollama.ExternalError(f"Cannot pull {tag}; check tag and connection")
+                    if event.get("status") == "success":
+                        break
+                    if event.get("total"):
+                        print(f"{tag}: {100 * event.get('completed', 0) // event['total']}%")
+                else:
+                    raise ollama.ExternalError("Pull interrupted; retry to resume")
+        except (OSError, http.client.HTTPException, ValueError):
+            raise ollama.ExternalError(f"Pull interrupted for {tag}; retry to resume") from None
+        finally:
+            conn.close()
+    check_models(name)
+
+
+def catalog_books():
+    import xml.etree.ElementTree as ET
+    conn = _connection(library_url(), 3)
+    try:
+        conn.request("GET", "/catalog/v2/entries?count=-1")
+        with conn.getresponse() as response:
+            if response.status != 200:
+                return set()
+            feed = ET.parse(response)
+            return {link.get("href").rstrip("/").split("/")[-1]
+                    for link in feed.findall(".//{*}entry/{*}link")
+                    if link.get("type") == "text/html" and link.get("href")}
+    except (OSError, http.client.HTTPException, ET.ParseError):
+        return set()
+    finally:
+        conn.close()

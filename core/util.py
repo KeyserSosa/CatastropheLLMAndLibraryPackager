@@ -65,6 +65,9 @@ def logged(name):
 # ------------------------------------------------------------------ environment
 def env(extra=None):
     """Environment for child processes: our bin/ and the platform's tool folders on PATH."""
+    if os.environ.get("LOCALLLM_COMPOSE") == "1":
+        # Executables must come from the image, not the writable state mount.
+        return {**os.environ, **(extra or {})}
     from .platform import current
     p = [paths.BIN] + current().extra_paths() + [os.environ.get("PATH", "")]
     e = dict(os.environ, PATH=os.pathsep.join(x for x in p if x))

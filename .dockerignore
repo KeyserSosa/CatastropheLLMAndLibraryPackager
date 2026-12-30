@@ -7,6 +7,7 @@
 !core/platform/*.py
 !panel/server.py
 !panel/index.html
+!panel/compose.html
 !localllm.py
 !configure-webui.py
 !kiwix_library_tool.py

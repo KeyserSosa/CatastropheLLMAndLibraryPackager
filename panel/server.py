@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """LocalLLM Control Panel: a local web UI for setup, the offline library, models and documents.
-Standard library only. Listens on 127.0.0.1 only; every action needs a per-run secret token, and
+Standard library only. Published on loopback; every action needs a per-run secret token, and
 requests with a foreign Host/Origin are refused (protects against other websites poking it)."""
 import glob
 import http.server
+import importlib
 import json
 import os
 import re
@@ -37,19 +38,29 @@ from core import util as core_util  # noqa: E402
 from core.platform import current as platform  # noqa: E402
 from core import hardware as core_hardware  # noqa: E402
 
-from core import ollama  # noqa: E402
+from core import compose, ollama  # noqa: E402
 from core import paths as core_paths  # noqa: E402
 CLI = os.path.join(HERE, "localllm.py")
 LOGS = core_paths.LOGS
 WORKSPACE = core_paths.WORKSPACE
-ENV = core_util.env({"LOCALLLM_NO_BROWSER": "1"})
+if compose.enabled():
+    if PORT == 80:
+        ALLOWED_HOSTS.update(("localhost", "127.0.0.1"))
+    LIB = core_paths.LIB
+    SELECTION = os.path.join(core_paths.STATE, "library-selection.json")
+    SELECTION_TXT = core_paths.LIBRARY_SELECTION
+    webui = importlib.import_module("configure-webui")
+    ENV = os.environ.copy()
+else:
+    ENV = core_util.env({"LOCALLLM_NO_BROWSER": "1"})
 if ENV.get("LOCALLLM_STATE"):
     ENV["LOCALLLM_STATE"] = core_paths.STATE  # Jobs run from HERE, not the panel's launch directory.
 PATH = ENV["PATH"]
 
 
 os.makedirs(LOGS, exist_ok=True)
-os.makedirs(LIB, exist_ok=True)
+if not compose.enabled():
+    os.makedirs(LIB, exist_ok=True)
 
 
 # ---------------------------------------------------------------- helpers
@@ -146,6 +157,7 @@ class Job:
                     self.lines = self.lines[-3000:]
             if buf.strip():
                 self.lines.append(buf.decode("utf-8", "replace"))
+            self.proc.stdout.close()
             self.rc = self.proc.wait()
             self.status = "done" if self.rc == 0 else ("stopped" if self.status == "stopping" else "failed")
         except Exception as e:
@@ -206,6 +218,8 @@ def load_selection(cat):
         with open(SELECTION) as f:
             return set(json.load(f).get("selected", []))
     except Exception:
+        if compose.enabled():
+            return set()
         return {i["id"] for i in cat["items"] if i.get("default")}
 
 
@@ -633,6 +647,78 @@ ACTIONS = {
 
 
 # ---------------------------------------------------------------- HTTP
+def deployment_status():
+    name = compose.selected_model()
+    try:
+        tags = compose.provider_tags()
+        provider = True
+    except (ollama.ExternalError, ValueError):
+        tags, provider = set(), False
+    chat = bool(name and ollama.has_tag(name, tags))
+    embedding = ollama.has_tag("nomic-embed-text", tags)
+    files = {os.path.basename(f)[:-4] for f in core_library.zims()
+             if os.path.isfile(f) and not os.path.islink(f)}
+    books = compose.catalog_books() if files else set()
+    partial = 0
+    for path in glob.glob(os.path.join(LIB, "*.zim.part")):
+        try:
+            partial += os.lstat(path).st_size
+        except FileNotFoundError:
+            pass  # The worker just promoted this file to a complete ZIM.
+    return dict(provider=provider, external=compose.external(), selected=name, chat=chat,
+                embedding=embedding, assistant=chat and embedding and webui.assistant_ready(name),
+                models=sorted(t for t in tags if t.split(":")[0] != "nomic-embed-text"),
+                library=bool(files and files == books), files=len(files), served=len(books), partial_bytes=partial,
+                chat_url=f"http://localhost:{core_paths.CHAT_PORT}", library_url=compose.public_library_url())
+
+
+def deployment_library():
+    cat = load_catalog()
+    selected = load_selection(cat)
+    for item in cat["items"]:
+        files, parts = installed_files(item)
+        item.update(selected=item["id"] in selected, installed=bool(files), partial=bool(parts))
+    return cat
+
+
+DEPLOYMENT_LOCK = threading.Lock()
+
+
+def deployment_action(path, body):
+    if path not in ("/api/models/select", "/api/models/pull", "/api/library/selection", "/api/library/download"):
+        return 403, {"error": "Docker Compose owns service lifecycle; unsupported action"}
+    if path == "/api/models/pull" and compose.external():
+        return 403, {"error": "External Ollama is read-only"}
+    if not isinstance(body, dict):
+        return 400, {"error": "Expected a JSON object"}
+    with DEPLOYMENT_LOCK:
+        if any(j.status in ("running", "stopping") for j in JOBS):
+            return 409, {"error": "Wait for the running job to finish"}
+        if path.startswith("/api/models/"):
+            try:
+                name = compose.validate_model(body.get("name"))
+                if path.endswith("/select"):
+                    compose.check_models(name)
+            except (ValueError, ollama.ExternalError) as e:
+                return 400, {"error": str(e)}
+            flag = "--pull" if path.endswith("/pull") else "--select"
+            argv = [sys.executable, "-u", os.path.join(HERE, "configure-webui.py"), flag, name]
+            job, _ = start_job("models", "Configure Offline Assistant", argv)
+        else:
+            save_only = path.endswith("/selection")
+            ids = body.get("selected" if save_only else "ids")
+            cat = load_catalog()
+            known = {i["id"] for i in cat["items"]}
+            if (not isinstance(ids, list) or (not ids and not save_only)
+                    or any(not isinstance(i, str) or i not in known for i in ids)):
+                return 400, {"error": "Choose valid collections"}
+            save_selection(cat, ids)
+            if save_only:
+                return 200, {"ok": True}
+            job, _ = start_job("library", "Download collections", core("library", "--items-file", SELECTION_TXT))
+        return 200, {"job": job.id}
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "LocalLLMPanel/1"
 
@@ -685,10 +771,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         try:
             if u.path in ("/", "/index.html"):
-                html = open(os.path.join(PANEL, "index.html")).read().replace("__TOKEN__", TOKEN)
+                template = "compose.html" if compose.enabled() else "index.html"
+                with open(os.path.join(PANEL, template)) as f:
+                    html = f.read().replace("__TOKEN__", TOKEN)
                 return self._send(200, html, "text/html")
             if u.path == "/api/ping":
                 return self._send(200, {"ok": True})
+            if compose.enabled() and not re.fullmatch(r"/api/jobs(?:/[0-9a-f]{8})?", u.path):
+                if u.path == "/api/status":
+                    return self._send(200, deployment_status())
+                if u.path == "/api/library":
+                    return self._send(200, deployment_library())
+                return self._send(403, {"error": "Unsupported in Compose"})
             if u.path == "/api/status":
                 return self._send(200, status())
             if u.path == "/api/library":
@@ -726,17 +820,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, {"error": "bad host"})
         origin = self.headers.get("Origin")
+        if compose.enabled() and origin is not None and origin != "http://" + self.headers["Host"]:
+            return self._send(403, {"error": "bad origin"})
         if origin and urllib.parse.urlparse(origin).netloc not in ALLOWED_HOSTS:
             return self._send(403, {"error": "bad origin"})
         if not secrets.compare_digest(self.headers.get("X-Token", ""), TOKEN):
             return self._send(403, {"error": "bad token"})
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
+            if compose.enabled() and not 0 <= n <= 65536:
+                return self._send(400, {"error": "Invalid body size"})
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
         except Exception:
             return self._send(400, {"error": "bad json"})
         path = self.path
         try:
+            if compose.enabled():
+                return self._send(*deployment_action(path, body))
             if path == "/api/run":
                 a = ACTIONS.get(body.get("action"))
                 if not a:
@@ -855,7 +955,8 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 if __name__ == "__main__":
-    threading.Thread(target=update_checker_loop, daemon=True).start()
-    srv = Server(("127.0.0.1", PORT), Handler)
+    if not compose.enabled():
+        threading.Thread(target=update_checker_loop, daemon=True).start()
+    srv = Server(("0.0.0.0", 8899) if compose.enabled() else ("127.0.0.1", PORT), Handler)
     print(f"LocalLLM Control Panel on http://127.0.0.1:{PORT}/", flush=True)
     srv.serve_forever()

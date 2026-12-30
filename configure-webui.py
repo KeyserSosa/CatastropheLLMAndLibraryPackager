@@ -379,14 +379,39 @@ def library_tool_source():
     return content
 
 
-def main():
+def assistant_ready(name):
+    """Check persisted routing, selected base, active tool and default, not a past job result."""
+    try:
+        static = os.environ.get("WEBUI_STATIC_DIR", P.WEBUI_STATIC)
+        with open(os.path.join(static, "loader.js")) as f:
+            if compose.public_library_url() + "/" not in f.read():
+                return False
+        code, auth = req("POST", "/api/v1/auths/signin", {"email": "", "password": ""}, timeout=5)
+        if code != 200 or not auth.get("token") or not external_connection_ok(auth["token"]):
+            return False
+
+        def get(path):
+            status, data = req("GET", path, token=auth["token"], timeout=5)
+            return data if status == 200 else {}
+
+        model = get(f"/api/v1/models/model?id={MODEL_ID}")
+        return (model.get("is_active") is True and model.get("base_model_id") == ollama.canonical(name)
+                and TOOL_ID in model["meta"]["toolIds"]
+                and get(f"/api/v1/tools/id/{TOOL_ID}").get("content") == library_tool_source()
+                and get("/api/v1/configs/models").get("DEFAULT_MODELS") == MODEL_ID)
+    except Exception:
+        return False
+
+
+def main(candidate=None, pull=False):
     try:
         if compose.enabled():
-            main_model = compose.selected_model()
+            main_model = compose.validate_model(candidate) if candidate is not None else compose.selected_model()
             if not main_model:
                 print("  !! Select a chat model in the panel first.")
                 return 1
-            compose.check_models(main_model)
+            if not pull:
+                compose.check_models(main_model)
             P.ensure_dirs()
         else:
             main_model = ollama.external_model()
@@ -395,9 +420,10 @@ def main():
     except (ollama.ExternalError, ValueError) as e:
         print(f"  !! {e}")
         return 1
-    wait = int(sys.argv[1]) if len(sys.argv) > 1 else 240
+    wait = 60 if candidate else (int(sys.argv[1]) if len(sys.argv) > 1 else 240)
     if not wait_for_webui(wait):
-        print("  !! Open WebUI didn't come up; run `bash start.sh` again later.")
+        print("  !! Open WebUI unavailable; retry later." if compose.enabled() else
+              "  !! Open WebUI didn't come up; run `bash start.sh` again later.")
         return 1
 
     if not main_model:
@@ -414,6 +440,14 @@ def main():
         if not external_connection_ok(token):
             print("  !! Cannot verify external Ollama in Open WebUI. Check Admin Settings > Connections.")
             return 1
+        if pull:
+            try:
+                compose.pull_missing(main_model)
+            except (ollama.ExternalError, ValueError) as e:
+                print(f"  !! {e}")
+                return 1
+            # Recheck routing and obtain a fresh session after a long transfer.
+            return main(candidate)
         install_sidebar_link()
 
     # 1. Library tool
@@ -526,6 +560,15 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if compose.enabled() and len(sys.argv) == 3 and sys.argv[1] in ("--select", "--pull"):
+            name = compose.validate_model(sys.argv[2])
+            if main(name, sys.argv[1] == "--pull") or not assistant_ready(name):
+                print("Assistant setup not verified; retry configuration.")
+                sys.exit(1)
+            compose.check_models(name)
+            compose.select_model(name)
+            print("Offline Assistant ready")
+            sys.exit(0)
         sys.exit(main())
     except Exception:
         if not compose.enabled():
