@@ -480,14 +480,13 @@ def main(candidate=None, pull=False):
     if not base:
         print("  !! no suitable base model in Ollama yet; run setup.sh, then start.sh again.")
         return 1
-    knowledge = sync_documents(token)
+    knowledge = None if compose.enabled() else sync_documents(token)
     with open(os.path.join(HERE, "offline-assistant-prompt.txt")) as f:
         system = f.read().strip().replace("{LOCALLLM_DIR}", HERE)
     if compose.enabled():
         system = system.partition("\nOffline software library:")[0].strip()
         system = system.replace("this Mac", "this computer").replace("localhost:8090", f"localhost:{P.LIBRARY_PORT}")
-        if not knowledge:
-            system = "\n\n".join(p for p in system.split("\n\n") if not p.startswith("You also have an attached"))
+        system = "\n\n".join(p for p in system.split("\n\n") if not p.startswith("You also have an attached"))
     model = {
         "id": MODEL_ID,
         "base_model_id": base,

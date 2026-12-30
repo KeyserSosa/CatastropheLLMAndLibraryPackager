@@ -3,15 +3,18 @@ Leaves out everything personal or huge: chat history and its secret key, library
 workspace, logs, library choices, settings, downloaded tools and software."""
 import fnmatch
 import os
+import re
 import zipfile
 
 from . import paths
 from .util import human, say
 
-EXCLUDE_DIRS = {"library", "webui-data", "webui-static", "logs", "documents", "workspace", "bin", "__pycache__",
+COMPOSE_MARKERS = {"webui", "state", "models", "library", "documents", "software"}
+EXCLUDE_DIRS = {"data", "webui", "state", "models", "library", "documents", "webui-data", "webui-static",
+                "logs", "workspace", "bin", "__pycache__",
                 "LocalLLM.app", ".git", "backup-before-core-refactor"}
 EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino", "vscode"}
-EXCLUDE_FILES = [".webui_secret_key", "library-selection.*", ".DS_Store", "*.zip", "settings.json",
+EXCLUDE_FILES = [".env", ".webui_secret_key", "library-selection.*", ".DS_Store", "*.zip", "settings.json",
                  ".panel-items.txt", "allowed-folders.txt", "*.pyc", "models.json", "external-ollama.json"]
 
 ALLOWED_FOLDERS_BLANK = """# Folders (besides workspace/) that the AI terminal and coding agent may read AND write.
@@ -44,19 +47,66 @@ def _skip(rel):
     return any(fnmatch.fnmatch(parts[-1], pat) for pat in EXCLUDE_FILES)
 
 
+def _literal_data_root(assignment):
+    assignment = assignment.strip()
+    if not assignment.startswith("="):
+        raise ValueError
+    value = assignment[1:].strip()
+    if value.startswith(("'", '"')):
+        quoted = re.fullmatch(r'''(['"])(.*?)\1\s*(?:#.*)?''', value)
+        if not quoted:
+            raise ValueError
+        value = quoted.group(2)
+    else:
+        value = re.split(r"\s+#", value, maxsplit=1)[0]
+    if any(c in value for c in "'\"$`\\\0") or value.startswith("~"):
+        raise ValueError
+    return value
+
+
+def _data_roots():
+    # Protect both locations even when the shell overrides Compose's .env.
+    candidates = {os.environ.get("DATA_ROOT") or "data"}
+    try:
+        env = open(os.path.join(paths.ROOT, ".env"), encoding="utf-8-sig")
+    except FileNotFoundError:
+        pass
+    else:
+        with env:
+            for line in env:
+                key = re.match(r"\s*(?:export\s+)?DATA_ROOT\b", line)
+                if not key:
+                    continue
+                value = _literal_data_root(line[key.end():])
+                if value:
+                    candidates.add(value)
+    return {os.path.realpath(os.path.join(paths.ROOT, path)) for path in candidates}
+
+
 def make_share(out=None):
+    try:
+        data_roots = _data_roots()
+    except (OSError, ValueError):
+        say("Cannot safely create share. Check that .env is readable and set DATA_ROOT "
+            "to a literal path without interpolation or escapes.")
+        return 1
     out = out or os.path.join(paths.HOME, "Desktop", "LocalLLM-share.zip")
     if os.path.exists(out):
         os.remove(out)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for d, dirs, files in os.walk(paths.ROOT):
             rel_d = os.path.relpath(d, paths.ROOT)
-            dirs[:] = [x for x in dirs if not _skip(os.path.normpath(os.path.join(rel_d, x)))]
+            # Mounted directories identify custom roots even after DATA_ROOT is unset.
+            if os.path.realpath(d) in data_roots or (rel_d != "." and COMPOSE_MARKERS.intersection(dirs)):
+                dirs.clear()
+                continue
+            dirs[:] = [x for x in dirs if not os.path.islink(os.path.join(d, x))
+                       and not _skip(os.path.normpath(os.path.join(rel_d, x)))]
             for f in files:
                 rel = os.path.normpath(os.path.join(rel_d, f))
-                if _skip(rel):
-                    continue
                 full = os.path.join(d, f)
+                if _skip(rel) or os.path.islink(full):
+                    continue
                 info = zipfile.ZipInfo.from_file(full, os.path.join("LocalLLM", rel))
                 with open(full, "rb") as fh:
                     z.writestr(info, fh.read(), zipfile.ZIP_DEFLATED)   # keeps the executable bit

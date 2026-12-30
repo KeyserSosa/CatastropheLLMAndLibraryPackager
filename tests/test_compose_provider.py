@@ -131,6 +131,28 @@ class Provider(unittest.TestCase):
         self.assertIn(('GET', '/api/v1/retrieval/embedding'), self.calls)
         self.assertNotIn(('GET', '/api/v1/machines/local'), self.calls)
 
+    def test_compose_configuration_leaves_documents_alone(self):
+        from core import compose
+        compose.select_model('small')
+        docs = self.state / 'documents'
+        docs.mkdir()
+        (docs / 'sample.txt').write_text('sample')
+        self.data['/api/v1/knowledge/'] = [{'id': 'kb', 'name': 'Offline Documents'}]
+        self.data['/api/v1/knowledge/kb/files?page=1'] = {'items': [{'filename': 'sample.txt'}]}
+        for external in ('0', '1'):
+            with self.subTest(external=external), patch.dict(os.environ, OLLAMA_EXTERNAL=external):
+                self.calls.clear()
+                run = subprocess.run([sys.executable, '-B', '-c',
+                    'import runpy, sys; from core import paths; paths.DOCS = sys.argv.pop(); '
+                    'runpy.run_path("configure-webui.py", run_name="__main__")', '1', str(docs)],
+                    capture_output=True, text=True, timeout=8)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertFalse(any(path.startswith(('/api/v1/knowledge', '/api/v1/files'))
+                                     for _, path in self.calls), self.calls)
+                model = self.data['/api/v1/models/model?id=offline-assistant']
+                self.assertEqual(model['meta']['knowledge'], [])
+                self.assertNotIn('Offline Documents', model['params']['system'])
+
     def test_document_error_does_not_echo_response(self):
         import contextlib
         import io
