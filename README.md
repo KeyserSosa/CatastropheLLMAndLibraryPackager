@@ -162,7 +162,7 @@ Context window is 64K.
 In the panel, open **Setup → Optional components**, then **Save choices**. Saving changes future runs, not active sessions. It doesn't install or uninstall software. Check **Observed** and the next action, not just the requested switch.
 
 - **Coding (default on):** Off blocks coding setup and launch and skips coder and autocomplete downloads. Chat and embedding models remain available. To use coding again, enable it and rerun **Apps and AI models** (`bash setup.sh --skip-coding`) to install bubblewrap before running `bash setup-coding.sh`. If you use external Ollama, you must provide the configured coder model on that server; setup won't pull it. `--skip-coding` only skips coding for one run; it doesn't control the AI terminal.
-- **AI terminal in chat (default off):** If enabling after a minimal install without bubblewrap, save the choice and rerun **Apps and AI models** (`bash setup.sh --skip-coding`) first. Run **Start services** and check **Activity** after changing this. Off disables only a verified packager-owned WebUI integration, keeping its files and workspace. On can restore an existing integration disabled by the packager only after ownership and sandbox checks pass. Ubuntu never auto-installs Open Terminal. A missing or unverifiable integration can remain unavailable; don't bypass the sandbox. The standalone offline install shell is separate.
+- **AI terminal in chat (default on):** Start services online once. On native Ubuntu, the packager installs Open Terminal 0.19.4 with uv and checks the Bubblewrap sandbox before starting it. It uses the managed-machine APIs in Open WebUI 0.14.3, so native Ubuntu pins that release. Start services again after changing the switch and check **Activity**. Off keeps the files and workspace. If installation or verification fails, chat remains available without the terminal. After a minimal install, rerun `bash setup.sh --skip-coding` to install Bubblewrap before retrying. The standalone offline install shell is separate.
 - **Desktop (default on):** Off skips tray-only packages, launcher and autostart registration, tray startup and automatic browser opening. Restart to apply. Existing entries stay in place. To enable desktop integration, turn it on, run setup and sign in again.
 
 The panel saves `components.json` in `LOCALLLM_STATE` (default: project root), separate from `settings.json`. A missing file or omitted key uses the defaults above. Use only the three keys shown below with JSON booleans; invalid files block setup and startup.
@@ -286,7 +286,7 @@ requirements limit `rpi-lgpio` to ARM Linux. Mac and Pi cross-downloads
 remain best effort and may need source builds; they are not install-tested.
 
 ## Offline coding
-- One-time, online: `bash setup-coding.sh` installs and primes OpenCode and runs the sandbox self-test. On Mac it also installs and sandboxes the chat's AI terminal. On Ubuntu the [AI terminal is a separate opt-in](#ubuntu-optional-components).
+- One-time, online: `bash setup-coding.sh` installs and primes OpenCode and runs the sandbox self-test. On Mac it also installs and sandboxes the chat's AI terminal. On Ubuntu the [AI terminal has its own switch](#ubuntu-optional-components).
 - Coding agent: `bash code.sh` (works in `workspace/`) or `bash code.sh ~/Projects/my-app`.
 - Mac chat terminal: pick the **This Mac** machine in the chat; it starts in `workspace/`.
 - Containment details: `sandbox/README.md`. Re-check any time: `bash sandbox-check.sh`.

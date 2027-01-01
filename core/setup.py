@@ -2,7 +2,7 @@
 import os
 import sys
 
-from . import coding, documents, library, ollama, paths, services
+from . import coding, compose, documents, library, native_webui, ollama, paths, services
 from .cli import component_choices
 from .platform import current
 from .util import capture, disk_free_gb, logged, now, online, run, say, spawn, wait, which
@@ -33,6 +33,14 @@ def pull_models():
     run(["ollama", "list"])
 
 
+def webui_prefetch(uvx, platform, in_compose):
+    if native_webui.native_linux(platform, in_compose):
+        return [*native_webui.interpreter(uvx, True), "-c",
+                "from importlib.metadata import version; "
+                f"raise SystemExit(version('open-webui') != '{native_webui.VERSION}')"]
+    return [uvx, "--python", "3.11", "open-webui@latest", "--help"]
+
+
 def setup(skip_coding=False):
     """One-time install of the apps and models. Needs internet."""
     choices = component_choices()
@@ -54,7 +62,8 @@ def setup(skip_coding=False):
             wait(services.ollama_up, 60, every=2)
             pull_models()
         # Pre-fetch the chat app so it works offline later
-        rc, _ = capture([which("uvx") or "uvx", "--python", "3.11", "open-webui@latest", "--help"], timeout=1800)
+        command = webui_prefetch(which("uvx") or "uvx", sys.platform, compose.enabled())
+        rc, _ = capture(command, timeout=1800)
         say("Open WebUI cached." if rc == 0 else "!! Open WebUI pre-fetch failed")
         if choices["desktop"]:
             say("--- Menu bar app")

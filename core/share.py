@@ -17,7 +17,8 @@ EXCLUDE_SOFTWARE = {"brew-cache", "python", "npm", "web", "node", "pi", "arduino
 EXCLUDE_FILES = [".env", ".webui_secret_key", "library-selection.*", ".DS_Store", "*.zip", "settings.json",
                  ".panel-items.txt", "allowed-folders.txt", "*.pyc", "models.json", "external-ollama.json"]
 
-ALLOWED_FOLDERS_BLANK = """# Folders (besides workspace/) that the AI terminal and coding agent may read AND write.
+ALLOWED_FOLDERS_BLANK = """# Extra folders the coding agent may read AND write. The Mac terminal and older
+# Ubuntu terminal installations may also use them. The built-in Ubuntu terminal uses workspace/.
 # One absolute path per line, e.g. /Users/you/Projects/my-app
 """
 

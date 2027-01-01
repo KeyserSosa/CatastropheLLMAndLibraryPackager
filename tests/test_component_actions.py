@@ -31,6 +31,13 @@ class ComponentActions(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {'HOME': tmp.name, 'LOCALLLM_STATE': tmp.name}, clear=True))
         self.output = self.enterContext(redirect_stdout(io.StringIO()))
 
+    def test_start_respects_terminal_choice_independently_of_coding(self):
+        selection = self.root / 'components.json'
+        selection.write_text('{"coding":false}')
+        self.assertTrue(cli.component_choices('start')['terminal'])
+        selection.write_text('{"terminal":false}')
+        self.assertFalse(cli.component_choices('start')['terminal'])
+
     def test_coding_off_keeps_chat(self):
         components.save({'coding': False})
         for gb in (44, 20, 14, 7, 0):

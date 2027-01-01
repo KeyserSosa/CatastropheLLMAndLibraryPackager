@@ -159,12 +159,12 @@ dialog .act{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
         <h3>Optional components</h3>
         <p>Saving changes future runs. It does not install or remove software or stop active sessions.</p>
         <div id="choices"></div>
-        <p>The AI terminal is opt-in. Only an existing packager-managed terminal can be restored, after ownership and sandbox checks pass. No new terminal is installed. The offline install shell is separate.</p>
+        <p>The AI terminal is on by default. On compatible native Ubuntu installations, chat startup sets it up automatically when selected, only after the sandbox check passes. If the check fails, setup skips the terminal rather than running it without a sandbox. Docker does not install it. The offline install shell is separate.</p>
         <button class="btn" id="save-choices" disabled onclick="saveChoices()">Save choices</button>
         <span id="choice-result" role="status"></span>
       </div>
       <div class="note" id="setup-note">Setting up from scratch? <b>Run full setup</b> does steps 1–4 in order (it can take hours, mostly the library).</div>
-      <div style="margin:0 0 14px"><button class="btn primary" onclick="confirmRun('everything','Run full setup?','Installs apps and models, downloads documents, '+(hasChoices?'runs coding setup if enabled (no AI terminal installation)':'sets up offline coding and the sandbox')+', then downloads your selected library collections. Needs internet; can take hours.')">Run full setup</button></div>
+      <div style="margin:0 0 14px"><button class="btn primary" onclick="confirmRun('everything','Run full setup?','Installs apps and models, downloads documents, '+(hasChoices?'runs coding setup if enabled and checks the sandbox before attempting AI terminal setup on compatible native Ubuntu installations if selected':'sets up offline coding and the sandbox')+', then downloads your selected library collections. Needs internet; can take hours.')">Run full setup</button></div>
       <div class="steps" id="steps"></div>
 
       <h2 style="margin-top:28px">LocalLLM drive (SSD, micro SD or USB)</h2>
@@ -352,6 +352,9 @@ async function pollLog(){
 
 // ---------- status / overview / setup
 const hasChoices = "__COMPONENTS__" === "true";
+if (hasChoices) {
+  $("#tab-folders .lede").textContent = "The coding agent can use workspace/ and the folders you add here. The built-in Ubuntu AI terminal uses workspace/ only. Older terminal installations may also see added folders. Only add folders you trust the AI to modify.";
+}
 const labels = {coding:"Coding agent", terminal:"AI terminal in chat", desktop:"Desktop launchers, tray and automatic browser"};
 let choices = {};
 function codingAllowed(){ return !hasChoices || choices.coding?.requested === true; }

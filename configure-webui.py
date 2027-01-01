@@ -334,11 +334,18 @@ def terminal_denied(token, mid):
         raise ComponentError("WebUI has not confirmed denial of terminal access")
 
 
+def managed_terminal(rows):
+    return any(isinstance(row, dict) and isinstance(row.get("local"), dict)
+               and row["local"].get("localllm") is True for row in rows)
+
+
 def observe_terminal(token):
     """Read-only startup observation. Never wake a machine to check its health."""
     try:
         mid, _ = terminal_state.record()
         rows = machine_rows(token)
+        if managed_terminal(rows):
+            return "pending"
         mid = terminal_state.owned_machine(rows, P.WORKSPACE, mid)
         if not mid:
             return "absent"
@@ -389,6 +396,8 @@ def reconcile_terminal(token: str, enabled: bool) -> bool:
     try:
         recorded, disabled = terminal_state.record()
         rows = machine_rows(token)
+        if managed_terminal(rows):
+            raise ComponentError("Managed machine requires WebUI verification")
         mid = terminal_state.owned_machine(rows, P.WORKSPACE, recorded)
         if not mid:
             if enabled:
@@ -440,9 +449,52 @@ def reconcile_terminal(token: str, enabled: bool) -> bool:
     return False
 
 
+def terminal_request(token, system, in_compose, online=False):
+    if in_compose or not system.startswith("linux") or not token:
+        return None
+    endpoint = "/api/v1/localllm/terminal" + ("?online=true" if online else "")
+    return urllib.request.Request(WEBUI + endpoint, method="POST",
+                                  headers={"Authorization": f"Bearer {token}"})
+
+
+def terminal_outcome(enabled, code, data):
+    # Older WebUI versions can still disable an owned legacy machine.
+    if not enabled and code in (404, 405):
+        return "legacy"
+    if code == 200 and isinstance(data, dict):
+        state = data.get("state")
+        if state == "legacy":
+            return "legacy"
+        if enabled and state == "ready":
+            return "verified sandbox"
+        if not enabled and state == "off":
+            return "disabled"
+    return "pending"
+
+
 def configure_terminal(token, enabled):
-    verified = reconcile_terminal(token, enabled)
-    result = "verified sandbox" if enabled and verified else observe_terminal(token)
+    request = terminal_request(token, sys.platform, compose.enabled(), os.environ.get("LOCALLLM_ONLINE") == "1")
+    if request is None:
+        return
+    # Installation blocks the response. Never forward this authenticated POST.
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        with opener.open(request, timeout=1800) as response:
+            result = terminal_outcome(enabled, response.status, json.load(response))
+    except urllib.error.HTTPError as error:
+        with error:
+            result = terminal_outcome(enabled, error.code, None)
+    except Exception:
+        result = "pending"
+    finish_terminal(token, enabled, result)
+
+
+def finish_terminal(token, enabled, result):
+    if result == "legacy":
+        verified = reconcile_terminal(token, enabled)
+        result = "verified sandbox" if enabled and verified else observe_terminal(token)
+    if result == "pending":
+        print("  !! AI terminal pending: WebUI could not verify the requested state")
     # Only fixed outcomes and the requested switch belong in the panel's snapshot.
     choice = "on" if enabled else "off"
     try:

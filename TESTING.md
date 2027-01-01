@@ -143,7 +143,9 @@ Use the [minimal setup](README.md#minimal-headless-setup-ubuntu-2604) instead of
 
 **Scope of verification:** A clean headless Ubuntu 26.04 setup used existing Ollama models and one ZIM. No coding or desktop installation or Open Terminal install request was observed. A repeat setup used cached downloads. After a loopback-only restart, chat returned a working local citation in Chromium (HTTP 200); embeddings had 768 dimensions. All eight panel selections survived save and reload. This did not test a desktop session or running the coding agent.
 
-With Open WebUI 0.14.3, neither the default nor explicit terminal opt-in installed a missing terminal. In a separate existing installation, disabled access was denied (HTTP 404), files and an unrelated connection were preserved, and a failed sandbox check left access disabled. Successful restoration on a sandbox-capable system remains unverified.
+**Native Ubuntu chat terminal:** In a disposable home on a sandbox-capable system, start online with default choices. Check that the panel reports a verified sandbox, there is one packager machine, and a chat terminal command can write a marker in `workspace/` but cannot read a private home file. Stop services, disconnect, restart and check the marker. Disable the terminal and start services again: its health route must return 404, while chat, the workspace and unrelated machines survive. Re-enable offline and repeat the workspace test. Repeat with Bubblewrap unavailable: the terminal must stay unavailable, with chat still working. Never relax the sandbox to make this pass.
+
+Start with the terminal explicitly off in a separate empty home. Check that no machine or Open Terminal installation appears. On an installation with a pre-existing packager machine, verify ownership before enabling or disabling it; a machine disabled independently must remain disabled.
 
 ---
 

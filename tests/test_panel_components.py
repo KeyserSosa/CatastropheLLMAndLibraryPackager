@@ -58,7 +58,7 @@ class PanelComponents(unittest.TestCase):
         code, first = self.request()
         self.assertEqual(code, 200)
         self.assertEqual({k: v['requested'] for k, v in first.items()},
-                         dict(coding=True, terminal=False, desktop=True))
+                         dict(coding=True, terminal=True, desktop=True))
         self.assertFalse(list(self.state.iterdir()))
         for flags in itertools.product((False, True), repeat=3):
             choices = dict(zip(OFF, flags))
@@ -121,10 +121,15 @@ class PanelComponents(unittest.TestCase):
         self.logs.mkdir()
         record = self.logs / 'terminal-check'
         record.write_bytes(b'on:absent')
-        result = self.request()[1]['terminal']
+        result = self.request(OFF)[1]['terminal']
         self.assertEqual(result['observed'], 'absent (pending) at last recorded check; choice now different')
         self.assertEqual(self.request(dict(OFF, terminal=True))[1]['terminal']['observed'],
                          'absent (pending) at last recorded check')
+        for state in (b'on', b'off'):
+            record.write_bytes(state + b':pending')
+            self.assertEqual(self.request(dict(OFF, terminal=state == b'on'))[1]['terminal']['observed'],
+                             'pending at last recorded check')
+        self.request(dict(OFF, terminal=True))
         record.write_bytes(b'on:verified sandbox')
         self.assertEqual(self.request()[1]['terminal']['observed'],
                          'verified sandbox at last recorded check')

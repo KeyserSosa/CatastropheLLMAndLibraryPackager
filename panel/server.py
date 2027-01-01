@@ -526,6 +526,8 @@ def terminal_observation(requested):
     except OSError:
         return "unknown"
     outcomes = {
+        b"off:pending": "pending",
+        b"on:pending": "pending",
         b"off:absent": "absent",
         b"off:disabled": "disabled",
         b"on:absent": "absent (pending)",

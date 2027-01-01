@@ -152,7 +152,7 @@ def setup_coding():
             for line in out.strip().splitlines()[-5:]:
                 say("     " + line)
 
-        say("--- 3. Start chat (Mac installs and sandboxes Open Terminal if needed; Ubuntu AI terminal is opt-in for existing integrations only)")
+        say("--- 3. Start chat (sets up Open Terminal if enabled)")
         chat_status = services.start()
         if linux and chat_status != 0:
             say("!! Chat startup failed.")

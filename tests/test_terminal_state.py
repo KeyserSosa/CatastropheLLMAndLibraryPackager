@@ -14,6 +14,55 @@ from core import components, paths
 from core.platform.linux import Linux
 
 
+class TerminalClientTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('configure', Path(paths.ROOT, 'configure-webui.py'))
+        cls.web = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.web)
+
+    def test_native_request_is_authenticated_and_bodyless(self):
+        request = self.web.terminal_request('session', 'linux', False)
+        self.assertEqual(request.get_method(), 'POST')
+        self.assertEqual(request.selector, '/api/v1/localllm/terminal')
+        self.assertEqual(request.get_header('Authorization'), 'Bearer session')
+        self.assertIsNone(request.data)
+        for system, compose in [('darwin', False), ('linux', True), ('linux', False)]:
+            token = '' if system == 'linux' and not compose else 'session'
+            self.assertIsNone(self.web.terminal_request(token, system, compose))
+
+    def test_current_start_controls_download_permission(self):
+        for online in (False, True, False):
+            request = self.web.terminal_request('session', 'linux', False, online)
+            expected = '/api/v1/localllm/terminal' + ('?online=true' if online else '')
+            self.assertEqual(request.selector, expected)
+
+    def test_only_matching_verified_states_are_successful(self):
+        for enabled, state, expected in [
+                (True, 'ready', 'verified sandbox'), (False, 'off', 'disabled'),
+                (False, 'ready', 'pending'), (True, 'off', 'pending'),
+                (True, 'pending', 'pending'), (False, 'pending', 'pending'),
+                (True, 'failed', 'pending'), (True, [], 'pending')]:
+            with self.subTest(enabled=enabled, state=state):
+                self.assertEqual(self.web.terminal_outcome(enabled, 200, {'state': state}), expected)
+        for code, data in [(200, None), (200, []), (200, {}), (500, {'state': 'ready'}),
+                           (503, {'state': 'legacy'}), (404, None), (405, None)]:
+            self.assertEqual(self.web.terminal_outcome(True, code, data), 'pending')
+
+    def test_missing_route_allows_only_legacy_disable(self):
+        for code in (404, 405):
+            self.assertEqual(self.web.terminal_outcome(False, code, None), 'legacy')
+        for code in (401, 403, 500):
+            self.assertEqual(self.web.terminal_outcome(False, code, None), 'pending')
+        for enabled in (True, False):
+            self.assertEqual(self.web.terminal_outcome(enabled, 200, {'state': 'legacy'}), 'legacy')
+
+    def test_managed_rows_are_not_legacy_launchers(self):
+        self.assertTrue(self.web.managed_terminal([{'local': {'localllm': True}}]))
+        for local in (None, {}, {'localllm': 1}, {'localllm': 'true'}):
+            self.assertFalse(self.web.managed_terminal([{'local': local}]))
+
+
 class TerminalProcessTests(unittest.TestCase):
     def test_unrelated_process_with_matching_arguments_survives(self):
         from core.terminal_state import stop_owned
@@ -109,20 +158,28 @@ class TerminalTests(unittest.TestCase):
     def test_terminal_check_records_only_verified_facts(self):
         record = Path(paths.LOGS, 'terminal-check')
         self.rows = []
-        self.web.configure_terminal('session', False)
+        self.web.finish_terminal('session', False, 'legacy')
         self.assertEqual(record.read_bytes(), b'off:absent')
-        self.web.configure_terminal('session', True)
+        self.web.finish_terminal('session', True, 'legacy')
         self.assertEqual(record.read_bytes(), b'on:absent')
         self.assertFalse(self.posts)
         self.rows = [self.local]
-        self.web.configure_terminal('session', False)
+        self.web.finish_terminal('session', False, 'legacy')
         self.assertEqual(record.read_bytes(), b'off:disabled')
         with patch.object(Linux, 'sandbox_check', return_value=(0, '')):
-            self.web.configure_terminal('session', True)
+            self.web.finish_terminal('session', True, 'legacy')
         self.assertEqual(record.read_bytes(), b'on:verified sandbox')
         self.denied = False
-        self.web.configure_terminal('session', False)
+        self.web.finish_terminal('session', False, 'legacy')
         self.assertEqual(record.read_bytes(), b'off:unknown')
+
+    def test_managed_machine_without_launcher_is_not_adopted(self):
+        self.start.unlink()
+        self.local['local']['localllm'] = True
+        self.assertEqual(self.web.observe_terminal('session'), 'pending')
+        self.assertFalse(self.web.reconcile_terminal('session', False))
+        self.assertFalse(self.posts)
+        self.assertFalse(self.health)
 
     def test_disabled_fresh_does_not_install(self):
         self.rows = []

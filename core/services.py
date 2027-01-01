@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-from . import library, ollama, paths
+from . import compose, library, native_webui, ollama, paths
 from .cli import component_choices
 from .platform import current
 from .util import (capture, clear_pid, http_ok, human, kill, logged, now, online, pid_running, port_busy, read_pid,
@@ -96,6 +96,14 @@ def _progress(proc, log):
         time.sleep(0.5)
 
 
+def webui_command(uvx, platform, in_compose, online):
+    if native_webui.native_linux(platform, in_compose):
+        return [*native_webui.interpreter(uvx, online), native_webui.__file__,
+                "--open-webui-port", str(paths.CHAT_PORT)]
+    spec, opt = ("open-webui@latest", []) if online else ("open-webui", ["--offline"])
+    return [uvx, *opt, "--python", "3.11", spec, "serve", "--host", "127.0.0.1", "--port", str(paths.CHAT_PORT)]
+
+
 def start_chat(is_online):
     if chat_up():
         say(f"AI chat: already running at {CHAT_URL}")
@@ -119,11 +127,8 @@ def start_chat(is_online):
     if ollama.external_model():
         url = f"http://127.0.0.1:{paths.OLLAMA_PORT}"
         env.update(OLLAMA_BASE_URL=url, OLLAMA_BASE_URLS=url, RAG_EMBEDDING_MODEL_AUTO_UPDATE="False")
-    # Online: update to the newest Open WebUI. Offline: use the copy already on disk.
-    spec, opt = ("open-webui@latest", []) if is_online else ("open-webui", ["--offline"])
-    uvx = which("uvx") or "uvx"
-    p = spawn([uvx, *opt, "--python", "3.11", spec, "serve", "--host", "127.0.0.1", "--port", str(paths.CHAT_PORT)],
-              "webui.log", extra_env=env)
+    command = webui_command(which("uvx") or "uvx", sys.platform, compose.enabled(), is_online)
+    p = spawn(command, "webui.log", extra_env=env)
     write_pid("webui", p.pid)
     if not _progress(p, os.path.join(paths.LOGS, "webui.log")):
         return False
@@ -134,20 +139,64 @@ def start_chat(is_online):
 def write_workspace_shell():
     """The chat's AI terminal uses workspace/ as its home: make its shells load the offline software
     library, so pip/npm/uv install from the local copies without being told."""
+    import stat
+    import tempfile
     from .software_env import shell_rc
-    paths.ensure_dirs(paths.WORKSPACE)
-    rc = shell_rc(force_offline=paths.sandbox_setting("TERMINAL_INTERNET") != "yes")
-    for name in (".zshrc", ".bashrc", ".profile"):
-        f = os.path.join(paths.WORKSPACE, name)
+
+    try:
+        os.mkdir(paths.WORKSPACE)
+    except FileExistsError:
+        pass
+    except OSError:
+        return
+    try:
+        workspace = os.open(paths.WORKSPACE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return
+
+    def refresh(name, rc):
         try:
-            body = open(f).read()
+            entry = os.stat(name, dir_fd=workspace, follow_symlinks=False)
         except FileNotFoundError:
-            body = ""
-        if body and "LocalLLM offline software" not in body:
-            continue   # someone wrote their own; leave it alone
-        if body != rc:
-            with open(f, "w") as fh:
-                fh.write(rc)
+            entry = None
+        if entry is not None:
+            if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+                return
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            with os.fdopen(os.open(name, flags, dir_fd=workspace), "rb") as source:
+                info = os.fstat(source.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not os.path.samestat(entry, info):
+                    return
+                # Generated startup files are small; never read unbounded terminal data.
+                body = source.read(65537)
+                if len(body) > 65536 or body == rc:
+                    return
+                if body and b"LocalLLM offline software" not in body:
+                    return
+
+        # Stage outside the terminal's writable directory. Even a late link
+        # swap cannot redirect a write: publication never opens the destination.
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(paths.WORKSPACE)) as staging:
+            staged = os.path.join(staging, name)
+            with open(staged, "xb") as tmp:
+                tmp.write(rc)
+            if entry is None:
+                os.link(staged, name, dst_dir_fd=workspace)
+            else:
+                current = os.stat(name, dir_fd=workspace, follow_symlinks=False)
+                if (os.path.samestat(info, current) and current.st_nlink == 1
+                        and current.st_ctime_ns == info.st_ctime_ns):
+                    os.replace(staged, name, dst_dir_fd=workspace)
+
+    try:
+        rc = shell_rc(force_offline=paths.sandbox_setting("TERMINAL_INTERNET") != "yes")
+        for name in (".zshrc", ".bashrc", ".profile"):
+            try:
+                refresh(name, rc.encode())
+            except OSError:
+                continue  # Shell setup must not prevent chat startup.
+    finally:
+        os.close(workspace)
 
 
 def start(library_only=False, open_browser=True):
